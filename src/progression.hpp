@@ -94,6 +94,14 @@ public:
         }
         return 0;
     }
+
+    const char* nameOf(UpgradeId id) const {
+        for (const auto& upgrade : upgrades_) {
+            if (upgrade.id == id)
+                return upgrade.name;
+        }
+        return "";
+    }
     
 private:
     std::array<Upgrade, 6> upgrades_;

@@ -36,7 +36,7 @@ std::vector<std::size_t> Sword::update(
             : playerBounds.position.x - hitboxSize.x;
     const float playerAttackY = playerBounds.position.y + (playerBounds.size.y - hitboxSize.y) / 2.f;
 
-    if (swingTimer <= 0.f && attackTimer >= attackInterval) {
+    if (swingTimer <= 0.f && attackTimer >= attackInterval / speedMult_) {
         attackTimer = 0.f;
         swingTimer = swingDuration;
         alreadyHit.clear();

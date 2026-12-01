@@ -111,7 +111,18 @@ std::vector<sf::FloatRect> EnemyManager::getBounds() const {
 }
 
 void EnemyManager::damageEnemy(std::size_t index, float amount) {
-    if (index < enemies.size()) {
-        enemies[index].takeDamage(amount);
-    }
+    if (index >= enemies.size())
+        return;
+
+    const bool wasDead = enemies[index].isDead();
+    enemies[index].takeDamage(amount);
+
+    if (!wasDead && enemies[index].isDead())
+        ++kills;
+}
+
+int EnemyManager::countKills() {
+    const int result = kills;
+    kills = 0;
+    return result;
 }

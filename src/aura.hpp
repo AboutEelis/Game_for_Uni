@@ -17,6 +17,10 @@ public:
         const std::vector<sf::FloatRect>& targets
     );
 
+    void setSpeedMult(float mult) {
+        speedMult_ = mult;
+    }
+
     void draw(sf::RenderWindow& window) const;
 
 private:
@@ -25,4 +29,5 @@ private:
     float tickTimer_ = 0.f;
     float tickInterval_ = 1.f;
     int level_ = 1;
+    float speedMult_ = 1.f;
 };

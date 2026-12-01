@@ -21,5 +21,8 @@ add_executable(game
     src/aura.cpp
     src/enemyManager.cpp
 )
+if(MSVC)
+    target_compile_options(game PRIVATE /utf-8)
+endif()
 target_compile_definitions(game PRIVATE ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets/")
 target_link_libraries(game PRIVATE SFML::Graphics)

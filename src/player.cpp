@@ -25,6 +25,17 @@ void Player::takeDamage(float amount) {
     health = std::clamp(health - amount, 0.f, maxHealth);
 }
 
+void Player::setSpeedMult(float mult) {
+    speed = 200.f * mult;
+}
+
+void Player::setMaxHealth(float value) {
+    if (value > maxHealth) {
+        health += value - maxHealth;
+        maxHealth = value;
+    }
+}
+
 bool Player::isFacingRight() const {
     return facingRight;
 }

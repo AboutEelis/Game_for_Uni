@@ -8,6 +8,8 @@ public:
     void draw(sf::RenderWindow& window);
     void takeDamage(float amount);
     bool isFacingRight() const;
+    void setSpeedMult(float mult);
+    void setMaxHealth(float value);
     sf::FloatRect getBounds() const;
     sf::Vector2f getPosition() const;
 

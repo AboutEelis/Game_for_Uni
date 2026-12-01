@@ -18,6 +18,8 @@ int main() {
         // 1.Process events
         while (const std::optional event = window.pollEvent()) {
 
+            game.handleEvent(*event);
+
             // Close window: exit
             if (event->is<sf::Event::Closed>())
                 window.close();
@@ -33,5 +35,6 @@ int main() {
 
         game.draw(window);
         window.display();
+        window.setKeyRepeatEnabled(false);
     }
 }

@@ -28,9 +28,10 @@ std::vector<StaffHit> Aura::update(
 
     std::vector<StaffHit> hits;
 
+    const float interval = tickInterval_ / speedMult_;
     tickTimer_ += dt;
-    while (tickTimer_ >= tickInterval_) {
-        tickTimer_ -= tickInterval_;
+    while (tickTimer_ >= interval) {
+        tickTimer_ -= interval;
 
         for (std::size_t i = 0; i < targets.size(); ++i) {
             const sf::FloatRect& target = targets[i];

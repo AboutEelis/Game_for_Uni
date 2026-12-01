@@ -19,6 +19,10 @@ public:
         const std::vector<sf::FloatRect>& targets
     );
 
+    void setSpeedMult(float mult) {
+        speedMult_ = mult;
+    }
+
     void draw(sf::RenderWindow& window) const;
 
 private:
@@ -36,4 +40,5 @@ private:
     float attackInterval_ = 0.9f;
     float projectileSpeed_ = 270.f;
     int level_ = 1;
+    float speedMult_ = 1.f;
 };

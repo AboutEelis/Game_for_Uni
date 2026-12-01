@@ -27,9 +27,10 @@ std::vector<StaffHit> Staff::update(
     sf::Vector2f playerCenter,
     const std::vector<sf::FloatRect>& targets
 ) {
-    attackTimer_ = std::min(attackTimer_ + dt, attackInterval_);
+    const float interval = attackInterval_ / speedMult_;
+    attackTimer_ = std::min(attackTimer_ + dt, interval);
 
-    if (attackTimer_ >= attackInterval_) {
+    if (attackTimer_ >= interval) {
         std::size_t nearestIndex = targets.size();
         float nearestDistanceSquared = std::numeric_limits<float>::max();
 

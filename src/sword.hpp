@@ -12,6 +12,10 @@ public:
         bool facingRight, const std::vector<sf::FloatRect>& targets
     );
 
+    void setSpeedMult(float mult) {
+        speedMult_ = mult;
+    }
+
     void draw(sf::RenderWindow& window) const;
 
 private:
@@ -27,6 +31,7 @@ private:
     float attackTimer = 0.f;
     float swingDuration = 0.27f;
     float swingTimer = 0.f;
+    float speedMult_ = 1.f;
     
     bool swingFacingRight = true;
     std::vector<std::size_t> alreadyHit;
