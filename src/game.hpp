@@ -67,8 +67,8 @@ private:
 
     float damageCooldown_ = 0.f;
     static constexpr float damageInterval_ = 0.05f;
-    static constexpr float damageAmount_ = 0.01f;
+    static constexpr float damageAmount_ = 0.5f;
     static constexpr int bloodPerHit_ = 3;
-    static constexpr int xpPerKill_ = 50;
+    static constexpr int xpPerKill_ = 4;
     static constexpr float healAmount_ = 50.f;
 };
