@@ -7,11 +7,15 @@ public:
     void update(float dt, sf::Vector2f windowSize);
     void draw(sf::RenderWindow& window);
     void takeDamage(float amount);
+    void heal(float amount);
     bool isFacingRight() const;
     void setSpeedMult(float mult);
     void setMaxHealth(float value);
     sf::FloatRect getBounds() const;
     sf::Vector2f getPosition() const;
+    bool isDead() const;
+    void startDeath();
+    bool updateDeathAnimation(float dt);  // true, когда анимация закончилась
 
 private:
     sf::Texture texture;
@@ -34,4 +38,14 @@ private:
 
     // Разворот влево вправо
     bool facingRight = true;
+
+    // Эффект урона
+    float hitFlashTimer = 0.f;
+    static constexpr float hitFlashDuration = 0.15f;
+
+    // Смерть
+    bool dying = false;
+    float deathTimer = 0.f;
+    float deathBottomY = 0.f;
+    static constexpr float deathDuration = 0.6f;
 };

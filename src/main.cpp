@@ -1,4 +1,5 @@
 #include <SFML/Graphics.hpp>
+#include <memory>
 #include "game.hpp"
 
 int main() {
@@ -8,8 +9,9 @@ int main() {
     const sf::Vector2f windowSize(static_cast<float>(width), static_cast<float>(height));
     sf::RenderWindow window(sf::VideoMode({width, height}), "SFML window");
 
+    window.setKeyRepeatEnabled(false);
     sf::Clock clock;
-    Game game;
+    auto game = std::make_unique<Game>();
 
     // Start the game loop
     while (window.isOpen()) {
@@ -17,8 +19,7 @@ int main() {
 
         // 1.Process events
         while (const std::optional event = window.pollEvent()) {
-
-            game.handleEvent(*event);
+            game->handleEvent(*event);
 
             // Close window: exit
             if (event->is<sf::Event::Closed>())
@@ -26,15 +27,21 @@ int main() {
         }
 
         // 2.Update
-        float dt = clock.restart().asSeconds();
-        game.update(dt, windowSize);
+        const float dt = clock.restart().asSeconds();
+        game->update(dt, windowSize);
 
+        if (game->wantsQuit())
+            window.close();  // позже здесь будет переход в главное меню
+
+        if (game->wantsRestart()) {
+            game = std::make_unique<Game>();  // новая игра с нуля
+            clock.restart();
+        }
 
         // 3.Window dispay
         window.clear(sf::Color(106, 153, 78, 255));
 
-        game.draw(window);
+        game->draw(window);
         window.display();
-        window.setKeyRepeatEnabled(false);
     }
 }

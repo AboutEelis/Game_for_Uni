@@ -102,6 +102,11 @@ public:
         }
         return "";
     }
+
+    void consumeChoice() {
+        if (pendingChoices_ > 0)
+            --pendingChoices_;
+    }
     
 private:
     std::array<Upgrade, 6> upgrades_;

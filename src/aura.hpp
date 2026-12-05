@@ -27,7 +27,7 @@ private:
     sf::CircleShape shape_;
     float radius_ = 90.f;
     float tickTimer_ = 0.f;
-    float tickInterval_ = 1.f;
+    float tickInterval_ = 0.7f;
     int level_ = 1;
     float speedMult_ = 1.f;
 };

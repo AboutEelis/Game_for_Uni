@@ -22,6 +22,49 @@ void Staff::setLevel(int level) {
     level_ = std::clamp(level, 1, 8);
 }
 
+int Staff::shotsPerVolley() const {
+    return 1 + (level_ >= 4 ? 1 : 0) + (level_ >= 8 ? 1 : 0);
+}
+
+bool Staff::fireAtNearest(
+    sf::Vector2f playerCenter,
+    const std::vector<sf::FloatRect>& targets
+) {
+    std::size_t nearestIndex = targets.size();
+    float nearestDistanceSquared = std::numeric_limits<float>::max();
+    sf::Vector2f nearestDelta{};
+
+    for (std::size_t i = 0; i < targets.size(); ++i) {
+        const sf::FloatRect& target = targets[i];
+
+        if (target.size.x <= 0.f || target.size.y <= 0.f)
+            continue;
+
+        const float dx = target.position.x + target.size.x / 2.f - playerCenter.x;
+        const float dy = target.position.y + target.size.y / 2.f - playerCenter.y;
+        const float distanceSquared = dx * dx + dy * dy;
+
+        if (distanceSquared < nearestDistanceSquared) {
+            nearestDistanceSquared = distanceSquared;
+            nearestIndex = i;
+            nearestDelta = {dx, dy};
+        }
+    }
+
+    if (nearestIndex == targets.size())
+        return false;
+
+    const float distance = std::sqrt(nearestDistanceSquared);
+    if (distance <= 0.f)
+        return false;
+
+    const sf::Vector2f direction{nearestDelta.x / distance, nearestDelta.y / distance};
+    const float damage = 8.f + 3.f * static_cast<float>(level_ - 1);
+
+    projectiles_.emplace_back(playerCenter, direction, damage);
+    return true;
+}
+
 std::vector<StaffHit> Staff::update(
     float dt,
     sf::Vector2f playerCenter,
@@ -30,48 +73,23 @@ std::vector<StaffHit> Staff::update(
     const float interval = attackInterval_ / speedMult_;
     attackTimer_ = std::min(attackTimer_ + dt, interval);
 
-    if (attackTimer_ >= interval) {
-        std::size_t nearestIndex = targets.size();
-        float nearestDistanceSquared = std::numeric_limits<float>::max();
-
-        for (std::size_t i = 0; i < targets.size(); ++i) {
-            const sf::FloatRect& target = targets[i];
-
-            if (target.size.x <= 0.f || target.size.y <= 0.f)
-                continue;
-
-            const sf::Vector2f targetCenter{
-                target.position.x + target.size.x / 2.f,
-                target.position.y + target.size.y / 2.f,
-            };
-
-            const float dx = targetCenter.x - playerCenter.x;
-            const float dy = targetCenter.y - playerCenter.y;
-            const float distanceSquared = dx * dx + dy * dy;
-
-            if (distanceSquared < nearestDistanceSquared) {
-                nearestDistanceSquared = distanceSquared;
-                nearestIndex = i;
-            }
+    if (shotsLeft_ == 0 && attackTimer_ >= interval) {
+        // Новый залп: первый снаряд сразу
+        if (fireAtNearest(playerCenter, targets)) {
+            attackTimer_ = 0.f;
+            shotsLeft_ = shotsPerVolley() - 1;
+            shotTimer_ = shotDelay_ / speedMult_;
         }
+    } else if (shotsLeft_ > 0) {
+        // Остальные снаряды залпа с паузой
+        shotTimer_ -= dt;
 
-        if (nearestIndex != targets.size()) {
-            const sf::FloatRect& target = targets[nearestIndex];
-            const sf::Vector2f targetCenter{
-                target.position.x + target.size.x / 2.f,
-                target.position.y + target.size.y / 2.f
-            };
-
-            const float dx = targetCenter.x - playerCenter.x;
-            const float dy = targetCenter.y - playerCenter.y;
-            const float distance = std::sqrt(dx*dx + dy*dy);
-
-            if (distance > 0.f) {
-                const sf::Vector2f direction{dx / distance, dy / distance};
-                const float damage = 8.f + 3.f * static_cast<float>(level_ - 1);
-
-                projectiles_.emplace_back(playerCenter, direction, damage);
-                attackTimer_ = 0.f;
+        if (shotTimer_ <= 0.f) {
+            if (fireAtNearest(playerCenter, targets)) {
+                --shotsLeft_;
+                shotTimer_ = shotDelay_ / speedMult_;
+            } else {
+                shotsLeft_ = 0;  // целей не осталось, залп отменяется
             }
         }
     }

@@ -20,6 +20,7 @@ add_executable(game
     src/staff.cpp
     src/aura.cpp
     src/enemyManager.cpp
+    src/particles.cpp
 )
 if(MSVC)
     target_compile_options(game PRIVATE /utf-8)
