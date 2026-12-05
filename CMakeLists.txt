@@ -19,6 +19,8 @@ add_executable(game
     src/sword.cpp
     src/staff.cpp
     src/aura.cpp
+    src/dvdlogo.cpp
+    src/orbit.cpp
     src/enemyManager.cpp
     src/particles.cpp
 )

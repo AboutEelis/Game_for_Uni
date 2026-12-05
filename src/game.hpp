@@ -12,6 +12,8 @@
 #include "staff.hpp"
 #include "sword.hpp"
 #include "aura.hpp"
+#include "dvdlogo.hpp"
+#include "orbit.hpp"
 
 class Game {
 public:
@@ -42,6 +44,8 @@ private:
     Sword sword_;
     Staff staff_;
     Aura aura_;
+    DvdLogo dvd_;
+    Orbit orbit_;
     EnemyManager enemies_{5};
     BloodParticles blood_;
 
@@ -63,8 +67,8 @@ private:
 
     float damageCooldown_ = 0.f;
     static constexpr float damageInterval_ = 0.05f;
-    static constexpr float damageAmount_ = 0.7f;
+    static constexpr float damageAmount_ = 0.01f;
     static constexpr int bloodPerHit_ = 3;
-    static constexpr int xpPerKill_ = 3;
+    static constexpr int xpPerKill_ = 50;
     static constexpr float healAmount_ = 50.f;
 };

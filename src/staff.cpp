@@ -2,20 +2,45 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iostream>
 #include <limits>
+#include <string>
+
+namespace {
+// Ядро снаряда на картинке 512x512 и его центр (измерено по прозрачности)
+constexpr float textureCoreDiameter = 126.f;
+constexpr float textureCenterX = 254.f;
+constexpr float textureCenterY = 266.f;
+
+// Диаметр ядра на экране на нулевом размере (в пикселях)
+constexpr float baseCoreDiameter = 22.f;
+}
 
 Staff::Projectile::Projectile(
     sf::Vector2f position,
     sf::Vector2f direction,
-    float projectileDamage
+    float projectileDamage,
+    float radius
 )
-    : shape(7.f),
+    : shape(radius),
     velocity(direction),
     damage(projectileDamage),
     lifetime(3.f) {
-        shape.setOrigin({7.f, 7.f});
+        shape.setOrigin({radius, radius});
         shape.setPosition(position);
         shape.setFillColor(sf::Color(180, 90, 255));
+}
+
+Staff::Staff() : sprite_(texture_) {
+    if (!texture_.loadFromFile(std::string(ASSETS_DIR) + "staff_projectile.png")) {
+        std::cerr << "Не удалось загрузить assets/staff_projectile.png\n";
+        return;
+    }
+
+    textureLoaded_ = true;
+    texture_.setSmooth(true);  // сглаживание, картинка сильно уменьшается
+    sprite_.setTexture(texture_, true);  // обновить область спрайта после загрузки
+    sprite_.setOrigin({textureCenterX, textureCenterY});
 }
 
 void Staff::setLevel(int level) {
@@ -60,8 +85,9 @@ bool Staff::fireAtNearest(
 
     const sf::Vector2f direction{nearestDelta.x / distance, nearestDelta.y / distance};
     const float damage = 8.f + 3.f * static_cast<float>(level_ - 1);
+    const float radius = baseCoreDiameter * sizeMult_ / 2.f;
 
-    projectiles_.emplace_back(playerCenter, direction, damage);
+    projectiles_.emplace_back(playerCenter, direction, damage, radius);
     return true;
 }
 
@@ -99,7 +125,9 @@ std::vector<StaffHit> Staff::update(
 
     for (std::size_t i = 0; i < projectiles_.size();) {
         Projectile& projectile = projectiles_[i];
-        projectile.shape.move(projectile.velocity * projectileSpeed_ * dt);
+        projectile.shape.move(
+            projectile.velocity * projectileSpeed_ * projectileSpeedMult_ * dt
+        );
         projectile.lifetime -= dt;
 
         std::size_t hitIndex = targets.size();
@@ -150,7 +178,17 @@ std::vector<StaffHit> Staff::update(
     return hits;
 }
 
-void Staff::draw(sf::RenderWindow& window) const {
-    for (const Projectile& projectile : projectiles_)
-        window.draw(projectile.shape);
+void Staff::draw(sf::RenderWindow& window) {
+    for (const Projectile& projectile : projectiles_) {
+        if (textureLoaded_) {
+            const float diameter = projectile.shape.getRadius() * 2.f;
+            const float scale = diameter / textureCoreDiameter;
+
+            sprite_.setScale({scale, scale});
+            sprite_.setPosition(projectile.shape.getPosition());
+            window.draw(sprite_);
+        } else {
+            window.draw(projectile.shape);  // запасной вариант без картинки
+        }
+    }
 }

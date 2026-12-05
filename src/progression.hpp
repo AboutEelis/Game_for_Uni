@@ -6,13 +6,19 @@
 #include <vector>
 
 enum class UpgradeId {
-    Sword, Staff, Aura,
-    SpeedTome, HealthTome, AttackSpeedTome
+    // оружие
+    Sword, Staff, Aura, Dvd, Orbit,
+    // тома
+    SpeedTome, HealthTome, AttackSpeedTome,
+    SizeTome, RegenTome, ProjectileSpeedTome
 };
+
+enum class UpgradeKind { Weapon, Tome };
 
 struct Upgrade {
     UpgradeId id;
     const char* name;
+    UpgradeKind kind;
     bool unlocked;
     int level;
     int maxLevel;
@@ -20,14 +26,21 @@ struct Upgrade {
 
 class Progression {
 public:
+    static constexpr int maxSlots = 4;  // на оружие и отдельно на тома
+
     Progression()
         : upgrades_{{
-            {UpgradeId::Sword,      "Меч",          true, 1, 8},
-            {UpgradeId::Staff,      "Посох",        false, 0, 8},
-            {UpgradeId::Aura,       "Аура",         false, 0, 8},
-            {UpgradeId::SpeedTome,  "Том скорости", false, 0, 8},
-            {UpgradeId::HealthTome, "Том здоровья", false, 0, 8},
-            {UpgradeId::AttackSpeedTome, "Том ловкости", false, 0, 8}
+            {UpgradeId::Sword,  "Меч",            UpgradeKind::Weapon, true,  1, 8},
+            {UpgradeId::Staff,  "Посох",          UpgradeKind::Weapon, false, 0, 8},
+            {UpgradeId::Aura,   "Аура",           UpgradeKind::Weapon, false, 0, 8},
+            {UpgradeId::Dvd,    "DVD-логотип",    UpgradeKind::Weapon, false, 0, 8},
+            {UpgradeId::Orbit,  "Орбита",         UpgradeKind::Weapon, false, 0, 8},
+            {UpgradeId::SpeedTome,      "Том скорости",     UpgradeKind::Tome, false, 0, 8},
+            {UpgradeId::HealthTome,     "Том здоровья",     UpgradeKind::Tome, false, 0, 8},
+            {UpgradeId::AttackSpeedTome,"Том ловкости",     UpgradeKind::Tome, false, 0, 8},
+            {UpgradeId::SizeTome,       "Том размера",      UpgradeKind::Tome, false, 0, 8},
+            {UpgradeId::RegenTome,      "Том регенерации",  UpgradeKind::Tome, false, 0, 8},
+            {UpgradeId::ProjectileSpeedTome, "Том снарядов", UpgradeKind::Tome, false, 0, 8}
         }} {}
 
     void gainXp(int amount) {
@@ -48,12 +61,28 @@ public:
     int xp() const { return xp_; }
     int xpRequired() const { return 10 + (playerLevel_ - 1) * 5; }
 
+    // Сколько слотов этого типа уже занято (понадобится для панели предметов)
+    int slotsUsed(UpgradeKind kind) const {
+        int count = 0;
+        for (const auto& upgrade : upgrades_) {
+            if (upgrade.kind == kind && upgrade.unlocked)
+                ++count;
+        }
+        return count;
+    }
+
     std::vector<UpgradeId> makeChoices() {
         std::vector<UpgradeId> available;
 
         for (const auto& upgrade : upgrades_) {
-            if (!upgrade.unlocked || upgrade.level < upgrade.maxLevel)
+            if (upgrade.unlocked) {
+                // Уже есть: предлагаем прокачку, пока не максимум
+                if (upgrade.level < upgrade.maxLevel)
+                    available.push_back(upgrade.id);
+            } else if (slotsUsed(upgrade.kind) < maxSlots) {
+                // Нового предлагаем, только если есть свободный слот
                 available.push_back(upgrade.id);
+            }
         }
 
         std::shuffle(available.begin(), available.end(), random_);
@@ -72,6 +101,9 @@ public:
                 continue;
 
             if (!upgrade.unlocked) {
+                if (slotsUsed(upgrade.kind) >= maxSlots)
+                    return false;
+
                 upgrade.unlocked = true;
                 upgrade.level = 1;
             } else if (upgrade.level < upgrade.maxLevel) {
@@ -107,9 +139,9 @@ public:
         if (pendingChoices_ > 0)
             --pendingChoices_;
     }
-    
+
 private:
-    std::array<Upgrade, 6> upgrades_;
+    std::array<Upgrade, 11> upgrades_;
     int playerLevel_ = 1;
     int xp_ = 0;
     int pendingChoices_ = 0;

@@ -4,8 +4,8 @@
 
 int main() {
     // Create the main window
-    const unsigned int width = 800;
-    const unsigned int height = 600;
+    const unsigned int width = 1280;
+    const unsigned int height = 720;
     const sf::Vector2f windowSize(static_cast<float>(width), static_cast<float>(height));
     sf::RenderWindow window(sf::VideoMode({width, height}), "SFML window");
 

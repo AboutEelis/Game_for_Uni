@@ -8,9 +8,8 @@ public:
     Sword();
 
     void setLevel(int level);
-    void setSpeedMult(float mult) {
-        speedMult_ = mult;
-    }
+    void setSpeedMult(float mult) { speedMult_ = mult; }
+    void setSizeMult(float mult) { sizeMult_ = mult; }
 
     std::vector<std::size_t> update(
         float dt, const sf::FloatRect& playerBounds,
@@ -36,6 +35,7 @@ private:
     
     float sizeScale_ = 1.f;  // Растет с уровнем
     float speedMult_ = 1.f;
+    float sizeMult_ = 1.f;
     
     bool swingFacingRight = true;
     std::vector<std::size_t> alreadyHit;

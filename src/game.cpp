@@ -8,6 +8,14 @@
 
 namespace {
 
+std::string formatTime(float totalSeconds) {
+    const int total = static_cast<int>(totalSeconds);
+    const int minutes = total / 60;
+    const int seconds = total % 60;
+
+    return std::to_string(minutes) + ":" + (seconds < 10 ? "0" : "") + std::to_string(seconds);
+}
+
 sf::String utf8(const std::string& text) {
     return sf::String::fromUtf8(text.begin(), text.end());
 }
@@ -143,69 +151,102 @@ void Game::update(float dt, sf::Vector2f windowSize) {
     survivalTime_ += dt;
     blood_.update(dt);
 
-    const int swordLevel = progression_.itemLevel(UpgradeId::Sword);
-    const int staffLevel = progression_.itemLevel(UpgradeId::Staff);
-    const int auraLevel = progression_.itemLevel(UpgradeId::Aura);
+    const auto level = [this](UpgradeId id) { return progression_.itemLevel(id); };
 
-    const float moveSpeed = 1.f + 0.08f * static_cast<float>(progression_.itemLevel(UpgradeId::SpeedTome));
-    const float attackSpeed = 1.f + 0.10f * static_cast<float>(progression_.itemLevel(UpgradeId::AttackSpeedTome));
+    // Тома
+    const float moveSpeed = 1.f + 0.08f * static_cast<float>(level(UpgradeId::SpeedTome));
+    const float attackSpeed = 1.f + 0.10f * static_cast<float>(level(UpgradeId::AttackSpeedTome));
+    const float sizeMult = 1.f + 0.10f * static_cast<float>(level(UpgradeId::SizeTome));
+    const float projectileSpeed = 1.f + 0.10f * static_cast<float>(level(UpgradeId::ProjectileSpeedTome));
+    const float regenPerSecond = 0.5f * static_cast<float>(level(UpgradeId::RegenTome));
 
     player_.setSpeedMult(moveSpeed);
-    player_.setMaxHealth(100.f + 20.f * static_cast<float>(progression_.itemLevel(UpgradeId::HealthTome)));
+    player_.setMaxHealth(100.f + 20.f * static_cast<float>(level(UpgradeId::HealthTome)));
+    player_.heal(regenPerSecond * dt);
 
-    sword_.setLevel(swordLevel);
+    // Тома действуют на всё оружие
     sword_.setSpeedMult(attackSpeed);
+    sword_.setSizeMult(sizeMult);
+
     staff_.setSpeedMult(attackSpeed);
+    staff_.setSizeMult(sizeMult);
+    staff_.setProjectileSpeedMult(projectileSpeed);
+
     aura_.setSpeedMult(attackSpeed);
+    aura_.setSizeMult(sizeMult);
+
+    dvd_.setSpeedMult(attackSpeed);
+    dvd_.setSizeMult(sizeMult);
+    dvd_.setProjectileSpeedMult(projectileSpeed);
+
+    orbit_.setSpeedMult(attackSpeed);
+    orbit_.setSizeMult(sizeMult);
+    orbit_.setProjectileSpeedMult(projectileSpeed);
 
     player_.update(dt, windowSize);
-
 
     enemies_.update(dt);
 
     const sf::FloatRect playerBounds = player_.getBounds();
     const sf::Vector2f playerCenter{
-            playerBounds.position.x + playerBounds.size.x / 2.f,
-            playerBounds.position.y + playerBounds.size.y / 2.f
+        playerBounds.position.x + playerBounds.size.x / 2.f,
+        playerBounds.position.y + playerBounds.size.y / 2.f
     };
 
     // Список целей для оружия. Индекс в списке = номер врага.
     const std::vector<sf::FloatRect> targets = enemies_.getBounds();
 
-    // Меч
+    // Меч (есть всегда)
+    const int swordLevel = level(UpgradeId::Sword);
+    sword_.setLevel(swordLevel);
     const float swordDamage = 12.f + 4.f * static_cast<float>(swordLevel - 1);
     for (std::size_t index : sword_.update(dt, playerBounds, player_.isFacingRight(), targets))
         enemies_.damageEnemy(index, swordDamage);
 
-    // Посох работает после того, как его выбрали в прокачке.
-    if (staffLevel > 0) {
+    // Остальное оружие работает после того, как его выбрали в прокачке
+    if (const int staffLevel = level(UpgradeId::Staff); staffLevel > 0) {
         staff_.setLevel(staffLevel);
 
         for (const StaffHit& hit : staff_.update(dt, playerCenter, targets))
             enemies_.damageEnemy(hit.targetIndex, hit.damage);
     }
 
-    // Аура тоже
-    if (auraLevel > 0) {
+    if (const int auraLevel = level(UpgradeId::Aura); auraLevel > 0) {
         aura_.setLevel(auraLevel);
 
-        for (const StaffHit& hit : aura_.update(dt, playerCenter, targets)) {
-                enemies_.damageEnemy(hit.targetIndex, hit.damage);
-        }
+        for (const StaffHit& hit : aura_.update(dt, playerCenter, targets))
+            enemies_.damageEnemy(hit.targetIndex, hit.damage);
     }
 
+    if (const int dvdLevel = level(UpgradeId::Dvd); dvdLevel > 0) {
+        dvd_.setLevel(dvdLevel);
+
+        for (const StaffHit& hit : dvd_.update(dt, windowSize, targets))
+            enemies_.damageEnemy(hit.targetIndex, hit.damage);
+    }
+
+    if (const int orbitLevel = level(UpgradeId::Orbit); orbitLevel > 0) {
+        orbit_.setLevel(orbitLevel);
+
+        for (const StaffHit& hit : orbit_.update(dt, playerCenter, targets))
+            enemies_.damageEnemy(hit.targetIndex, hit.damage);
+    }
+
+    // Опыт за убитых в этом кадре
     const int kills = enemies_.countKills();
-    if (kills > 0)
+    if (kills > 0) {
         totalKills_ += kills;
         progression_.gainXp(kills * xpPerKill_);
+    }
 
+    // Урон игроку
     if (damageCooldown_ > 0.f)
         damageCooldown_ -= dt;
 
     bool touching = false;
     for (const sf::FloatRect& target : targets) {
         if (target.size.x > 0.f && target.size.y > 0.f &&
-        playerBounds.findIntersection(target).has_value()) {
+            playerBounds.findIntersection(target).has_value()) {
             touching = true;
             break;
         }
@@ -219,7 +260,7 @@ void Game::update(float dt, sf::Vector2f windowSize) {
         damageCooldown_ = 0.f;
     }
 
-    // Смерть: большой выброс крови и сплющивание
+    // Смерть
     if (player_.isDead()) {
         player_.startDeath();
         blood_.spawnBurst(playerCenter, 30);
@@ -237,6 +278,8 @@ void Game::draw(sf::RenderWindow& window) {
     enemies_.draw(window);
 
     if (alive) {
+        dvd_.draw(window);
+        orbit_.draw(window);
         staff_.draw(window);
         sword_.draw(window);
     }
@@ -287,6 +330,12 @@ void Game::drawHud(sf::RenderWindow& window) {
         level.setOutlineThickness(2.f);
         level.setPosition({8.f, 16.f});
         window.draw(level);
+        sf::Text timeText(font_, utf8(formatTime(survivalTime_)), 24);
+        timeText.setOutlineColor(sf::Color::Black);
+        timeText.setOutlineThickness(2.f);
+        const sf::FloatRect timeBounds = timeText.getLocalBounds();
+        timeText.setPosition({(width - timeBounds.size.x) / 2.f - timeBounds.position.x, 16.f});
+        window.draw(timeText);
     }
 }
 
@@ -373,7 +422,7 @@ void Game::drawUpgradeMenu(sf::RenderWindow& window) {
 std::string Game::describe(UpgradeId id, int nextLevel) const {
     switch (id) {
         case UpgradeId::Sword:
-            return "Меч больше и \nбьёт сильнее";
+            return "Меч больше и\nбьёт сильнее";
         case UpgradeId::Staff:
             if (nextLevel == 4 || nextLevel == 8)
                 return "+1 снаряд в залпе!\nИ урон растёт";
@@ -382,12 +431,30 @@ std::string Game::describe(UpgradeId id, int nextLevel) const {
             return "Посох бьёт сильнее";
         case UpgradeId::Aura:
             return "Круг урона вокруг\nигрока, растёт\nс уровнем";
+        case UpgradeId::Dvd:
+            if (nextLevel == 4 || nextLevel == 8)
+                return "+1 логотип!\nИ урон растёт";
+            if (nextLevel == 1)
+                return "Летает по экрану и\nотскакивает от стен.\nНа 4 и 8 ур. +1 логотип";
+            return "Логотип больше,\nбыстрее и бьёт\nсильнее";
+        case UpgradeId::Orbit:
+            if (nextLevel == 2 || nextLevel == 4 || nextLevel == 6 || nextLevel == 8)
+                return "+1 шар в орбите!\nУрон и скорость растут";
+            if (nextLevel == 1)
+                return "Шары кружат вокруг\nигрока. +1 шар на\n2, 4, 6 и 8 уровнях";
+            return "Появляются чаще,\nбьют сильнее и\nвращаются быстрее";
         case UpgradeId::SpeedTome:
             return "+8% к скорости\nперсонажа";
         case UpgradeId::HealthTome:
             return "+20 к макс. здоровью\nи лечение на 20";
         case UpgradeId::AttackSpeedTome:
             return "+10% к скорости\nвсех атак";
+        case UpgradeId::SizeTome:
+            return "+10% к размеру\nоружия и снарядов";
+        case UpgradeId::RegenTome:
+            return "+0.5 здоровья\nв секунду";
+        case UpgradeId::ProjectileSpeedTome:
+            return "+10% к скорости\nснарядов оружия";
     }
     return "";
 }
@@ -407,11 +474,8 @@ void Game::drawGameOver(sf::RenderWindow& window) {
     window.draw(title);
 
     // Статистика
-    const int minutes = static_cast<int>(survivalTime_) / 60;
-    const int seconds = static_cast<int>(survivalTime_) % 60;
-
     const std::string statsString =
-        "Время: " + std::to_string(minutes) + ":" + (seconds < 10 ? "0" : "") + std::to_string(seconds)
+        "Время: " + formatTime(survivalTime_)
         + "    Уровень: " + std::to_string(progression_.playerLevel())
         + "    Убито: " + std::to_string(totalKills_);
 
