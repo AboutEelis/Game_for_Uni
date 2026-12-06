@@ -17,7 +17,7 @@ public:
 
     std::vector<StaffHit> update(
         float dt,
-        sf::Vector2f windowSize,
+        sf::FloatRect viewBounds,
         const std::vector<sf::FloatRect>& targets
     );
 
@@ -30,7 +30,7 @@ private:
     };
 
     int logoCount() const;
-    void spawnLogo(sf::Vector2f windowSize);
+    void spawnLogo(sf::FloatRect viewBounds);
 
     sf::Texture texture_;
     sf::Sprite sprite_;

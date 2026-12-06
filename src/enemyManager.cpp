@@ -10,10 +10,32 @@
 namespace {
 std::mt19937 rng{std::random_device{}()};
 
-constexpr float kEnemySize = 24.f;
-constexpr float kEnemyCollisionDist = 25.5f;
 constexpr float kEnemyMaxSpeed = 450.f;
 constexpr float kTwoPi = 6.2831853f;
+
+struct EnemyConfig {
+    float size;
+    sf::Color color;
+    float baseSpeed;
+    int speedVariance;
+    float health;
+    float mass;
+    float radius;
+};
+
+EnemyConfig configForType(EnemyType type) {
+    switch (type) {
+        case EnemyType::Runner:
+            return {18.f, sf::Color(255, 190, 40), 95.f, 30, 18.f, 0.6f, 9.75f};
+        case EnemyType::Tank:
+            return {34.f, sf::Color(130, 45, 180), 32.f, 20, 110.f, 3.0f, 17.75f};
+        case EnemyType::Swarm:
+            return {15.f, sf::Color(60, 210, 170), 70.f, 25, 12.f, 0.45f, 8.25f};
+        case EnemyType::Normal:
+        default:
+            return {24.f, sf::Color(220, 50, 50), 50.f, 40, 35.f, 1.0f, 12.75f};
+    }
+}
 
 sf::Vector2f computeFallbackNormal(std::size_t i, std::size_t j) {
     const float angle = static_cast<float>((i * 7 + j * 13) % 16) * 0.3926991f;
@@ -28,17 +50,19 @@ sf::Vector2f computeCollisionNormal(
 struct PairContact {
     sf::Vector2f normal;
     float dist;
+    float collisionDist;
     float invMassA;
     float invMassB;
     float invMassSum;
 };
 
 bool computePairContact(
-    const Enemy& a, const Enemy& b, std::size_t i, std::size_t j,
-    float maxDistSq, PairContact& out) {
+    const Enemy& a, const Enemy& b, std::size_t i, std::size_t j, PairContact& out) {
     if (a.isDead() || b.isDead())
         return false;
 
+    const float collisionDist = a.getRadius() + b.getRadius();
+    const float maxDistSq = collisionDist * collisionDist;
     const sf::Vector2f delta = b.getCenter() - a.getCenter();
     const float distSq = delta.x * delta.x + delta.y * delta.y;
     if (distSq >= maxDistSq)
@@ -51,6 +75,7 @@ bool computePairContact(
         return false;
 
     out.dist = std::sqrt(distSq);
+    out.collisionDist = collisionDist;
     out.normal = computeCollisionNormal(delta, out.dist, i, j);
     return true;
 }
@@ -72,14 +97,24 @@ void applyNormalBounceImpulse(
 }
 }
 
-Enemy::Enemy()
-    : velocity{0.f, 0.f},
-      speed(60.f + static_cast<float>(rng() % 60)),
+Enemy::Enemy(EnemyType enemyType)
+    : type(enemyType),
+      velocity{0.f, 0.f},
+      speed(0.f),
       mass(1.f),
+      collisionRadius(12.75f),
       health(35.f),
       dead(false) {
-    shape.setSize({kEnemySize, kEnemySize});
-    shape.setFillColor(sf::Color::Red);
+    const EnemyConfig cfg = configForType(enemyType);
+    speed = cfg.baseSpeed + static_cast<float>(rng() % static_cast<unsigned int>(cfg.speedVariance));
+    mass = cfg.mass;
+    collisionRadius = cfg.radius;
+    health = cfg.health;
+
+    shape.setSize({cfg.size, cfg.size});
+    shape.setFillColor(cfg.color);
+    shape.setOutlineThickness(-2.f);
+    shape.setOutlineColor(sf::Color(25, 25, 25));
     shape.setPosition({
         static_cast<float>(rng() % 700 + 40),
         static_cast<float>(rng() % 500 + 40)
@@ -112,6 +147,14 @@ sf::Vector2f Enemy::getVelocity() const {
 
 float Enemy::getMass() const {
     return mass;
+}
+
+EnemyType Enemy::getType() const {
+    return type;
+}
+
+float Enemy::getRadius() const {
+    return collisionRadius;
 }
 
 void Enemy::move(const sf::Vector2f& offset) {
@@ -168,14 +211,55 @@ void EnemyManager::setWorldSize(sf::Vector2f worldSize) {
     worldSize_ = worldSize;
 }
 
+void EnemyManager::setMaxEnemies(int count) {
+    maxEnemies = std::max(0, count);
+}
+
+void EnemyManager::setElapsedTime(float seconds) {
+    elapsedTime_ = std::max(0.f, seconds);
+}
+
 void EnemyManager::spawnEnemy() {
     if (enemies.size() >= static_cast<std::size_t>(maxEnemies))
         return;
 
+    std::uniform_int_distribution<int> rollDist(0, 99);
+    const int roll = rollDist(rng);
+    EnemyType chosenType = EnemyType::Normal;
+    if (elapsedTime_ < 60.f) {
+        if (roll < 50)
+            chosenType = EnemyType::Normal;
+        else if (roll < 75)
+            chosenType = EnemyType::Runner;
+        else if (roll < 90)
+            chosenType = EnemyType::Swarm;
+        else
+            chosenType = EnemyType::Tank;
+    } else if (elapsedTime_ < 120.f) {
+        if (roll < 35)
+            chosenType = EnemyType::Normal;
+        else if (roll < 60)
+            chosenType = EnemyType::Runner;
+        else if (roll < 80)
+            chosenType = EnemyType::Swarm;
+        else
+            chosenType = EnemyType::Tank;
+    } else {
+        if (roll < 25)
+            chosenType = EnemyType::Normal;
+        else if (roll < 50)
+            chosenType = EnemyType::Runner;
+        else if (roll < 75)
+            chosenType = EnemyType::Swarm;
+        else
+            chosenType = EnemyType::Tank;
+    }
+
+    Enemy candidate(chosenType);
+    const sf::Vector2f size = candidate.getBounds().size;
     constexpr int maxAttempts = 10;
-    constexpr float minSpawnDistSq = kEnemyCollisionDist * kEnemyCollisionDist;
-    const float maxX = std::max(kEnemySize, worldSize_.x - kEnemySize * 2.f);
-    const float maxY = std::max(kEnemySize, worldSize_.y - kEnemySize * 2.f);
+    const float maxX = std::max(size.x, worldSize_.x - size.x * 2.f);
+    const float maxY = std::max(size.y, worldSize_.y - size.y * 2.f);
 
     auto pickSpawnPosition = [&]() -> sf::Vector2f {
         if (player != nullptr) {
@@ -185,17 +269,16 @@ void EnemyManager::spawnEnemy() {
             const float angle = angleDist(rng);
             const float radius = radiusDist(rng);
             return {
-                std::clamp(playerPos.x + std::cos(angle) * radius, kEnemySize, maxX),
-                std::clamp(playerPos.y + std::sin(angle) * radius, kEnemySize, maxY)
+                std::clamp(playerPos.x + std::cos(angle) * radius, size.x, maxX),
+                std::clamp(playerPos.y + std::sin(angle) * radius, size.y, maxY)
             };
         }
 
-        std::uniform_real_distribution<float> xDist(kEnemySize, maxX);
-        std::uniform_real_distribution<float> yDist(kEnemySize, maxY);
+        std::uniform_real_distribution<float> xDist(size.x, maxX);
+        std::uniform_real_distribution<float> yDist(size.y, maxY);
         return {xDist(rng), yDist(rng)};
     };
 
-    Enemy candidate;
     for (int attempt = 0; attempt < maxAttempts; ++attempt) {
         candidate.setPosition(pickSpawnPosition());
         const sf::Vector2f candidateCenter = candidate.getCenter();
@@ -204,9 +287,10 @@ void EnemyManager::spawnEnemy() {
             if (other.isDead())
                 continue;
 
+            const float minDist = candidate.getRadius() + other.getRadius();
             const sf::Vector2f delta = other.getCenter() - candidateCenter;
             const float distSq = delta.x * delta.x + delta.y * delta.y;
-            if (distSq < minSpawnDistSq) {
+            if (distSq < minDist * minDist) {
                 overlaps = true;
                 break;
             }
@@ -234,8 +318,6 @@ void EnemyManager::resolveCollisions(float dt) {
     constexpr int solverIterations = 8;
     constexpr float chainRestitution = 0.6f;
 
-    const float collisionDistSq = kEnemyCollisionDist * kEnemyCollisionDist;
-
     // Фаза 1: толчок и упругий обмен импульсами при реальном контакте
     for (std::size_t i = 0; i < enemies.size(); ++i) {
         if (enemies[i].isDead())
@@ -243,16 +325,16 @@ void EnemyManager::resolveCollisions(float dt) {
 
         for (std::size_t j = i + 1; j < enemies.size(); ++j) {
             PairContact contact{};
-            if (!computePairContact(enemies[i], enemies[j], i, j, collisionDistSq, contact))
+            if (!computePairContact(enemies[i], enemies[j], i, j, contact))
                 continue;
 
             applyNormalBounceImpulse(
                 enemies[i], enemies[j], contact.normal, contact.invMassSum,
                 restitution, minShoveDeltaV);
 
-            const float penetration = kEnemyCollisionDist - contact.dist;
+            const float penetration = contact.collisionDist - contact.dist;
             const sf::Vector2f pushImpulse =
-                contact.normal * (contactPushAccel * (penetration / kEnemyCollisionDist) * dt);
+                contact.normal * (contactPushAccel * (penetration / contact.collisionDist) * dt);
             enemies[i].applyImpulse(-pushImpulse);
             enemies[j].applyImpulse(pushImpulse);
         }
@@ -266,10 +348,10 @@ void EnemyManager::resolveCollisions(float dt) {
 
             for (std::size_t j = i + 1; j < enemies.size(); ++j) {
                 PairContact contact{};
-                if (!computePairContact(enemies[i], enemies[j], i, j, collisionDistSq, contact))
+                if (!computePairContact(enemies[i], enemies[j], i, j, contact))
                     continue;
 
-                const float penetration = kEnemyCollisionDist - contact.dist;
+                const float penetration = contact.collisionDist - contact.dist;
                 enemies[i].move(-contact.normal * (penetration * (contact.invMassA / contact.invMassSum)));
                 enemies[j].move(contact.normal * (penetration * (contact.invMassB / contact.invMassSum)));
 
@@ -279,16 +361,16 @@ void EnemyManager::resolveCollisions(float dt) {
         }
     }
 
-    const float maxBoundX = std::max(0.f, worldSize_.x - kEnemySize);
-    const float maxBoundY = std::max(0.f, worldSize_.y - kEnemySize);
     for (Enemy& enemy : enemies) {
         if (enemy.isDead())
             continue;
 
-        const sf::Vector2f pos = enemy.getBounds().position;
+        const sf::FloatRect bounds = enemy.getBounds();
+        const float maxBoundX = std::max(0.f, worldSize_.x - bounds.size.x);
+        const float maxBoundY = std::max(0.f, worldSize_.y - bounds.size.y);
         enemy.setPosition({
-            std::clamp(pos.x, 0.f, maxBoundX),
-            std::clamp(pos.y, 0.f, maxBoundY)
+            std::clamp(bounds.position.x, 0.f, maxBoundX),
+            std::clamp(bounds.position.y, 0.f, maxBoundY)
         });
     }
 }

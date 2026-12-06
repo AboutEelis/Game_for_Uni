@@ -6,9 +6,16 @@
 
 class Player;
 
+enum class EnemyType {
+    Normal,
+    Runner,
+    Tank,
+    Swarm
+};
+
 class Enemy {
 public:
-    Enemy();
+    explicit Enemy(EnemyType type = EnemyType::Normal);
     void update(float dt, const sf::Vector2f& targetPosition);
     void draw(sf::RenderWindow& window) const;
     bool isDead() const;
@@ -18,15 +25,19 @@ public:
     sf::Vector2f getCenter() const;
     sf::Vector2f getVelocity() const;
     float getMass() const;
+    EnemyType getType() const;
+    float getRadius() const;
     void move(const sf::Vector2f& offset);
     void setPosition(sf::Vector2f position);
     void applyImpulse(const sf::Vector2f& impulse);
 
 private:
     sf::RectangleShape shape;
+    EnemyType type;
     sf::Vector2f velocity{0.f, 0.f};
     float speed;
     float mass;
+    float collisionRadius;
     float health;
     bool dead;
 };
@@ -36,6 +47,8 @@ public:
     explicit EnemyManager(int maxEnemies);
     void setPlayer(Player* player);
     void setWorldSize(sf::Vector2f worldSize);
+    void setMaxEnemies(int count);
+    void setElapsedTime(float seconds);
     void spawnEnemy();
     void removeDead();
     void update(float dt);
@@ -52,5 +65,6 @@ private:
     int maxEnemies;
     Player* player = nullptr;
     sf::Vector2f worldSize_{3200.f, 2400.f};
+    float elapsedTime_ = 0.f;
     int kills = 0;
 };

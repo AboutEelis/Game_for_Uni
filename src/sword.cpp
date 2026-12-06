@@ -4,9 +4,9 @@
 #include <string>
 
 namespace {
-constexpr float baseHitboxWidth = 56.f;
-constexpr float baseHitboxHeight = 24.f;
-constexpr float baseSpriteSize = 68.f;
+constexpr float baseHitboxWidth = 90.f;
+constexpr float baseHitboxHeight = 34.f;
+constexpr float baseSpriteSize = 96.f;
 }
 
 Sword::Sword() : sprite(texture) {
@@ -68,8 +68,6 @@ std::vector<std::size_t> Sword::update(
     const int frame = std::min(static_cast<int>(elapsed / frameDuration), 8);
 
     if (textureLoaded) {
-        const float scaleX = baseSpriteSize * scale / static_cast<float>(framewidth);
-        const float scaleY = baseSpriteSize * scale / static_cast<float>(frameheight);
         const int column = frame % 3;
         const int row = frame / 3;
 
@@ -82,8 +80,8 @@ std::vector<std::size_t> Sword::update(
     hitbox.setPosition(swingHitboxPosition);
 
     if(textureLoaded) {
-        const float scaleX = baseSpriteSize * sizeScale_ / static_cast<float>(framewidth);
-        const float scaleY = baseSpriteSize * sizeScale_ / static_cast<float>(frameheight);
+        const float scaleX = baseSpriteSize * scale / static_cast<float>(framewidth);
+        const float scaleY = baseSpriteSize * scale / static_cast<float>(frameheight);
 
         sprite.setScale({swingFacingRight ? scaleX : -scaleX, scaleY});
         sprite.setPosition({

@@ -22,6 +22,7 @@ int main() {
     sf::Clock clock;
     AppState state = AppState::Menu;
     MainMenu menu(windowSize);
+    float selectedMatchDuration = menu.getSelectedDuration();
     std::unique_ptr<Game> game;
 
     // Start the game loop
@@ -36,7 +37,8 @@ int main() {
             if (state == AppState::Menu) {
                 const MenuAction action = menu.handleEvent(*event, window);
                 if (action == MenuAction::Play) {
-                    game = std::make_unique<Game>();
+                    selectedMatchDuration = menu.getSelectedDuration();
+                    game = std::make_unique<Game>(selectedMatchDuration);
                     state = AppState::Playing;
                     clock.restart();
                 } else if (action == MenuAction::Exit) {
@@ -65,7 +67,7 @@ int main() {
                 menu.draw(window);
             } else {
                 if (game->wantsRestart()) {
-                    game = std::make_unique<Game>();
+                    game = std::make_unique<Game>(selectedMatchDuration);
                     clock.restart();
                 }
                 window.clear(sf::Color(106, 153, 78, 255));

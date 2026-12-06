@@ -17,7 +17,7 @@
 
 class Game {
 public:
-    Game();
+    explicit Game(float matchDurationSeconds = 300.f);
 
     void handleEvent(const sf::Event& event);
     void update(float dt, sf::Vector2f windowSize);
@@ -26,8 +26,10 @@ public:
     // Что хочет игрок после смерти (решает main)
     bool wantsRestart() const { return restartRequested_; }
     bool wantsQuit() const { return quitRequested_; }
+    float remainingTime() const { return remainingTime_; }
+    bool isVictory() const { return state_ == State::Victory; }
 private:
-    enum class State { Playing, ChoosingUpgrade, Dying, GameOver };
+    enum class State { Playing, ChoosingUpgrade, Dying, GameOver, Victory };
 
     void buildMapVisuals();
     void updateCamera(sf::Vector2f viewSize);
@@ -64,8 +66,10 @@ private:
     bool quitRequested_ = false;
 
     // Статистика для экрана конца игры
+    float matchDuration_ = 300.f;
     int totalKills_ = 0;
     float survivalTime_ = 0.f;
+    float remainingTime_ = 300.f;
 
     sf::Vector2f windowSize_{1280.f, 720.f};
 

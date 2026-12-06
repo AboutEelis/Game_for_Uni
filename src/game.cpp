@@ -21,7 +21,9 @@ sf::String utf8(const std::string& text) {
 }
 }
 
-Game::Game() {
+Game::Game(float matchDurationSeconds)
+    : matchDuration_(std::max(10.f, matchDurationSeconds)),
+      remainingTime_(matchDuration_) {
     player_.setPosition(worldSize_ / 2.f);
     enemies_.setWorldSize(worldSize_);
     enemies_.setPlayer(&player_);
@@ -124,7 +126,7 @@ void Game::chooseCard(std::size_t index) {
 }
 
 void Game::handleEvent(const sf::Event& event) {
-        if (state_ == State::GameOver) {
+    if (state_ == State::GameOver || state_ == State::Victory) {
         if (const auto* key = event.getIf<sf::Event::KeyPressed>()) {
             if (key->scancode == sf::Keyboard::Scan::R || key->scancode == sf::Keyboard::Scan::Enter)
                 restartRequested_ = true;
@@ -181,7 +183,7 @@ void Game::update(float dt, sf::Vector2f windowSize) {
     windowSize_ = windowSize;
     updateCamera(windowSize);
 
-    if (state_ == State::GameOver) {
+    if (state_ == State::GameOver || state_ == State::Victory) {
         blood_.update(dt);
         return;
     }
@@ -205,6 +207,12 @@ void Game::update(float dt, sf::Vector2f windowSize) {
     }
 
     survivalTime_ += dt;
+    remainingTime_ = std::max(0.f, remainingTime_ - dt);
+    if (remainingTime_ <= 0.f) {
+        state_ = State::Victory;
+        return;
+    }
+
     blood_.update(dt);
 
     const auto level = [this](UpgradeId id) { return progression_.itemLevel(id); };
@@ -242,6 +250,8 @@ void Game::update(float dt, sf::Vector2f windowSize) {
     player_.update(dt, worldSize_);
     updateCamera(windowSize);
 
+    enemies_.setElapsedTime(survivalTime_);
+    enemies_.setMaxEnemies(std::min(30, 15 + static_cast<int>(survivalTime_ / 15.f)));
     enemies_.update(dt);
 
     const sf::FloatRect playerBounds = player_.getBounds();
@@ -278,7 +288,8 @@ void Game::update(float dt, sf::Vector2f windowSize) {
     if (const int dvdLevel = level(UpgradeId::Dvd); dvdLevel > 0) {
         dvd_.setLevel(dvdLevel);
 
-        for (const StaffHit& hit : dvd_.update(dt, worldSize_, targets))
+        const sf::FloatRect cameraBounds(camera_.getCenter() - camera_.getSize() / 2.f, camera_.getSize());
+        for (const StaffHit& hit : dvd_.update(dt, cameraBounds, targets))
             enemies_.damageEnemy(hit.targetIndex, hit.damage);
     }
 
@@ -357,7 +368,7 @@ void Game::draw(sf::RenderWindow& window) {
     if (state_ == State::ChoosingUpgrade)
         drawUpgradeMenu(window);
 
-    if (state_ == State::GameOver)
+    if (state_ == State::GameOver || state_ == State::Victory)
         drawGameOver(window);
 }
 
@@ -374,7 +385,8 @@ sf::FloatRect Game::buttonRect(std::size_t index) const {
 }
 
 void Game::drawHud(sf::RenderWindow& window) {
-    const float width = static_cast<float>(window.getSize().x);
+    const sf::Vector2f viewSize = window.getView().getSize();
+    const float width = viewSize.x;
     const float ratio = std::clamp(
         static_cast<float>(progression_.xp()) / static_cast<float>(progression_.xpRequired()),
         0.f, 1.f
@@ -393,13 +405,30 @@ void Game::drawHud(sf::RenderWindow& window) {
         sf::Text level(font_, utf8("Уровень " + std::to_string(progression_.playerLevel())), 18);
         level.setOutlineColor(sf::Color::Black);
         level.setOutlineThickness(2.f);
-        level.setPosition({8.f, 16.f});
+        level.setPosition({8.f, 20.f});
         window.draw(level);
-        sf::Text timeText(font_, utf8(formatTime(survivalTime_)), 24);
+
+        sf::Text timeText(font_, utf8(formatTime(remainingTime_)), 24);
+        if (remainingTime_ <= 30.f)
+            timeText.setFillColor(sf::Color(255, 220, 80));
         timeText.setOutlineColor(sf::Color::Black);
         timeText.setOutlineThickness(2.f);
+
         const sf::FloatRect timeBounds = timeText.getLocalBounds();
-        timeText.setPosition({(width - timeBounds.size.x) / 2.f - timeBounds.position.x, 16.f});
+        const float pillWidth = timeBounds.size.x + 28.f;
+        const float pillHeight = timeBounds.size.y + 12.f;
+        const float pillX = (width - pillWidth) / 2.f;
+        const float pillY = 26.f;
+
+        sf::RectangleShape timePill({pillWidth, pillHeight});
+        timePill.setPosition({pillX, pillY});
+        timePill.setFillColor(sf::Color(20, 20, 20, 150));
+        window.draw(timePill);
+
+        timeText.setPosition({
+            (width - timeBounds.size.x) / 2.f - timeBounds.position.x,
+            pillY + 6.f - timeBounds.position.y
+        });
         window.draw(timeText);
     }
 }
@@ -532,8 +561,9 @@ void Game::drawGameOver(sf::RenderWindow& window) {
     shade.setFillColor(sf::Color(0, 0, 0, 180));
     window.draw(shade);
 
-    sf::Text title(font_, utf8("Игра окончена"), 44);
-    title.setFillColor(sf::Color(220, 40, 40));
+    const bool victory = (state_ == State::Victory);
+    sf::Text title(font_, utf8(victory ? "Победа!" : "Игра окончена"), 44);
+    title.setFillColor(victory ? sf::Color(110, 230, 110) : sf::Color(220, 40, 40));
     const sf::FloatRect titleBounds = title.getLocalBounds();
     title.setPosition({(windowSize_.x - titleBounds.size.x) / 2.f, 120.f});
     window.draw(title);
@@ -549,8 +579,7 @@ void Game::drawGameOver(sf::RenderWindow& window) {
     stats.setPosition({(windowSize_.x - statsBounds.size.x) / 2.f, 200.f});
     window.draw(stats);
 
-    // Кнопки. Позже «Выйти» станет «В меню».
-    const std::string labels[] = {"Начать заново (R)", "Выйти (Esc)"};
+    const std::string labels[] = {"Начать заново (R)", "В меню (Esc)"};
     const sf::Vector2f mouse(sf::Mouse::getPosition(window));
 
     for (std::size_t i = 0; i < 2; ++i) {
