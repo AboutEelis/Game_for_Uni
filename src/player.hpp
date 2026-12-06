@@ -13,11 +13,13 @@ public:
     void setMaxHealth(float value);
     sf::FloatRect getBounds() const;
     sf::Vector2f getPosition() const;
+    void setPosition(sf::Vector2f position);
     bool isDead() const;
     void startDeath();
     bool updateDeathAnimation(float dt);  // true, когда анимация закончилась
 
 private:
+    static constexpr float kSpriteScale = 0.28f;
     sf::Texture texture;
     sf::Sprite sprite;
     float speed;

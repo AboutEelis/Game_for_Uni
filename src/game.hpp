@@ -29,6 +29,8 @@ public:
 private:
     enum class State { Playing, ChoosingUpgrade, Dying, GameOver };
 
+    void buildMapVisuals();
+    void updateCamera(sf::Vector2f viewSize);
     void drawHud(sf::RenderWindow& window);
     void drawUpgradeMenu(sf::RenderWindow& window);
     void drawGameOver(sf::RenderWindow& window);
@@ -39,6 +41,11 @@ private:
     sf::FloatRect buttonRect(std::size_t index) const;
     void chooseCard(std::size_t index);
 
+    static constexpr sf::Vector2f worldSize_{3200.f, 2400.f};
+    sf::View camera_;
+    sf::VertexArray mapTiles_{sf::PrimitiveType::Triangles};
+    sf::RectangleShape mapBorder_;
+
     Player player_;
     Progression progression_;
     Sword sword_;
@@ -46,7 +53,7 @@ private:
     Aura aura_;
     DvdLogo dvd_;
     Orbit orbit_;
-    EnemyManager enemies_{5};
+    EnemyManager enemies_{15};
     BloodParticles blood_;
 
     State state_ = State::Playing;
@@ -60,7 +67,7 @@ private:
     int totalKills_ = 0;
     float survivalTime_ = 0.f;
 
-    sf::Vector2f windowSize_{800.f, 600.f};
+    sf::Vector2f windowSize_{1280.f, 720.f};
 
     sf::Font font_;
     bool fontLoaded_ = false;

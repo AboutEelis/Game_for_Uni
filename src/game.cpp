@@ -22,11 +22,66 @@ sf::String utf8(const std::string& text) {
 }
 
 Game::Game() {
+    player_.setPosition(worldSize_ / 2.f);
+    enemies_.setWorldSize(worldSize_);
     enemies_.setPlayer(&player_);
+    buildMapVisuals();
+    updateCamera(windowSize_);
 
     fontLoaded_ = font_.openFromFile(std::string(ASSETS_DIR) + "font.ttf");
     if (!fontLoaded_)
         std::cerr << "Не удалось загрузить assets/font.ttf\n";
+}
+
+void Game::buildMapVisuals() {
+    constexpr float tileSize = 80.f;
+    constexpr int cols = 40;
+    constexpr int rows = 30;
+
+    mapTiles_.setPrimitiveType(sf::PrimitiveType::Triangles);
+    mapTiles_.resize(static_cast<std::size_t>(cols * rows * 6));
+
+    for (int row = 0; row < rows; ++row) {
+        for (int col = 0; col < cols; ++col) {
+            const float x0 = static_cast<float>(col) * tileSize;
+            const float y0 = static_cast<float>(row) * tileSize;
+            const float x1 = x0 + tileSize;
+            const float y1 = y0 + tileSize;
+
+            const sf::Color color = ((row + col) % 2 == 0)
+                ? sf::Color(102, 148, 74)
+                : sf::Color(94, 138, 68);
+
+            const std::size_t idx = static_cast<std::size_t>((row * cols + col) * 6);
+            mapTiles_[idx + 0] = sf::Vertex{{x0, y0}, color};
+            mapTiles_[idx + 1] = sf::Vertex{{x1, y0}, color};
+            mapTiles_[idx + 2] = sf::Vertex{{x1, y1}, color};
+            mapTiles_[idx + 3] = sf::Vertex{{x0, y0}, color};
+            mapTiles_[idx + 4] = sf::Vertex{{x1, y1}, color};
+            mapTiles_[idx + 5] = sf::Vertex{{x0, y1}, color};
+        }
+    }
+
+    mapBorder_.setSize(worldSize_);
+    mapBorder_.setPosition({0.f, 0.f});
+    mapBorder_.setFillColor(sf::Color::Transparent);
+    mapBorder_.setOutlineThickness(-8.f);
+    mapBorder_.setOutlineColor(sf::Color(48, 72, 36));
+}
+
+void Game::updateCamera(sf::Vector2f viewSize) {
+    camera_.setSize(viewSize);
+
+    const sf::Vector2f halfView = viewSize / 2.f;
+    const sf::Vector2f playerPos = player_.getPosition();
+    const float camX = (viewSize.x >= worldSize_.x)
+        ? worldSize_.x / 2.f
+        : std::clamp(playerPos.x, halfView.x, worldSize_.x - halfView.x);
+    const float camY = (viewSize.y >= worldSize_.y)
+        ? worldSize_.y / 2.f
+        : std::clamp(playerPos.y, halfView.y, worldSize_.y - halfView.y);
+
+    camera_.setCenter({camX, camY});
 }
 
 std::size_t Game::cardCount() const {
@@ -124,6 +179,7 @@ void Game::handleEvent(const sf::Event& event) {
 
 void Game::update(float dt, sf::Vector2f windowSize) {
     windowSize_ = windowSize;
+    updateCamera(windowSize);
 
     if (state_ == State::GameOver) {
         blood_.update(dt);
@@ -183,7 +239,8 @@ void Game::update(float dt, sf::Vector2f windowSize) {
     orbit_.setSizeMult(sizeMult);
     orbit_.setProjectileSpeedMult(projectileSpeed);
 
-    player_.update(dt, windowSize);
+    player_.update(dt, worldSize_);
+    updateCamera(windowSize);
 
     enemies_.update(dt);
 
@@ -221,7 +278,7 @@ void Game::update(float dt, sf::Vector2f windowSize) {
     if (const int dvdLevel = level(UpgradeId::Dvd); dvdLevel > 0) {
         dvd_.setLevel(dvdLevel);
 
-        for (const StaffHit& hit : dvd_.update(dt, windowSize, targets))
+        for (const StaffHit& hit : dvd_.update(dt, worldSize_, targets))
             enemies_.damageEnemy(hit.targetIndex, hit.damage);
     }
 
@@ -269,6 +326,12 @@ void Game::update(float dt, sf::Vector2f windowSize) {
 }
 
 void Game::draw(sf::RenderWindow& window) {
+    const sf::View previousView = window.getView();
+    window.setView(camera_);
+
+    window.draw(mapTiles_);
+    window.draw(mapBorder_);
+
     // Оружие рисуем только пока герой жив
     const bool alive = state_ == State::Playing || state_ == State::ChoosingUpgrade;
 
@@ -286,6 +349,8 @@ void Game::draw(sf::RenderWindow& window) {
 
     player_.draw(window);
     blood_.draw(window);
+
+    window.setView(previousView);
 
     drawHud(window);
 

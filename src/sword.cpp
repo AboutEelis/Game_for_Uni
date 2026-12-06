@@ -4,9 +4,9 @@
 #include <string>
 
 namespace {
-constexpr float baseHitboxWidth = 80.f;
-constexpr float baseHitboxHeight = 35.f;
-constexpr float baseSpriteSize = 100.f;
+constexpr float baseHitboxWidth = 56.f;
+constexpr float baseHitboxHeight = 24.f;
+constexpr float baseSpriteSize = 68.f;
 }
 
 Sword::Sword() : sprite(texture) {

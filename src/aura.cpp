@@ -19,7 +19,7 @@ std::vector<StaffHit> Aura::update(
     const std::vector<sf::FloatRect>& targets
 ) {
     const float levelBonus = static_cast<float>(level_ -1);
-    radius_ = (90.f + 9.f * levelBonus) * sizeMult_;
+    radius_ = (65.f + 10.f * levelBonus) * sizeMult_;
     const float damage = 5.f + 1.5f * levelBonus;
 
     shape_.setRadius(radius_);
