@@ -15,6 +15,7 @@ FetchContent_MakeAvailable(SFML)
 add_executable(game
     src/main.cpp
     src/game.cpp
+    src/menu.cpp
     src/player.cpp
     src/sword.cpp
     src/staff.cpp
