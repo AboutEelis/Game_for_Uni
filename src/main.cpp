@@ -11,7 +11,7 @@ int main() {
 
     window.setKeyRepeatEnabled(false);
     sf::Clock clock;
-    auto game = std::make_unique<Game>();
+    auto game = std::make_unique<Game>(windowSize);
 
     // Start the game loop
     while (window.isOpen()) {
@@ -34,7 +34,7 @@ int main() {
             window.close();  // позже здесь будет переход в главное меню
 
         if (game->wantsRestart()) {
-            game = std::make_unique<Game>();  // новая игра с нуля
+            game = std::make_unique<Game>(windowSize);  // новая игра с нуля
             clock.restart();
         }
 

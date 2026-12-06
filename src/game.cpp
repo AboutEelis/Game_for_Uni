@@ -21,7 +21,8 @@ sf::String utf8(const std::string& text) {
 }
 }
 
-Game::Game() {
+Game::Game(sf::Vector2f windowSize) : windowSize_(windowSize) {
+    player_.setCenter(windowSize / 2.f);
     enemies_.setPlayer(&player_);
 
     fontLoaded_ = font_.openFromFile(std::string(ASSETS_DIR) + "font.ttf");
@@ -124,6 +125,7 @@ void Game::handleEvent(const sf::Event& event) {
 
 void Game::update(float dt, sf::Vector2f windowSize) {
     windowSize_ = windowSize;
+    confetti_.update(dt);
 
     if (state_ == State::GameOver) {
         blood_.update(dt);
@@ -145,6 +147,7 @@ void Game::update(float dt, sf::Vector2f windowSize) {
         choices_ = progression_.makeChoices();
         healOnly_ = choices_.empty();  // всё прокачано: предлагаем лечение
         state_ = State::ChoosingUpgrade;
+        confetti_.burst(windowSize_);
         return;
     }
 
@@ -196,50 +199,63 @@ void Game::update(float dt, sf::Vector2f windowSize) {
     // Список целей для оружия. Индекс в списке = номер врага.
     const std::vector<sf::FloatRect> targets = enemies_.getBounds();
 
+    // Удар по врагу; если враг умер, на его месте появляется камень опыта
+    const auto hitEnemy = [&](std::size_t index, float amount) {
+        if (!enemies_.damageEnemy(index, amount))
+            return;
+
+        const sf::FloatRect& bounds = targets[index];
+        gems_.spawn(
+            {bounds.position.x + bounds.size.x / 2.f, bounds.position.y + bounds.size.y / 2.f},
+            xpPerKill_
+        );
+    };
+
     // Меч (есть всегда)
     const int swordLevel = level(UpgradeId::Sword);
     sword_.setLevel(swordLevel);
     const float swordDamage = 12.f + 4.f * static_cast<float>(swordLevel - 1);
     for (std::size_t index : sword_.update(dt, playerBounds, player_.isFacingRight(), targets))
-        enemies_.damageEnemy(index, swordDamage);
+        hitEnemy(index, swordDamage);
 
     // Остальное оружие работает после того, как его выбрали в прокачке
     if (const int staffLevel = level(UpgradeId::Staff); staffLevel > 0) {
         staff_.setLevel(staffLevel);
 
         for (const StaffHit& hit : staff_.update(dt, playerCenter, targets))
-            enemies_.damageEnemy(hit.targetIndex, hit.damage);
+            hitEnemy(hit.targetIndex, hit.damage);
     }
 
     if (const int auraLevel = level(UpgradeId::Aura); auraLevel > 0) {
         aura_.setLevel(auraLevel);
 
         for (const StaffHit& hit : aura_.update(dt, playerCenter, targets))
-            enemies_.damageEnemy(hit.targetIndex, hit.damage);
+            hitEnemy(hit.targetIndex, hit.damage);
     }
 
     if (const int dvdLevel = level(UpgradeId::Dvd); dvdLevel > 0) {
         dvd_.setLevel(dvdLevel);
 
         for (const StaffHit& hit : dvd_.update(dt, windowSize, targets))
-            enemies_.damageEnemy(hit.targetIndex, hit.damage);
+            hitEnemy(hit.targetIndex, hit.damage);
     }
 
     if (const int orbitLevel = level(UpgradeId::Orbit); orbitLevel > 0) {
         orbit_.setLevel(orbitLevel);
 
         for (const StaffHit& hit : orbit_.update(dt, playerCenter, targets))
-            enemies_.damageEnemy(hit.targetIndex, hit.damage);
+            hitEnemy(hit.targetIndex, hit.damage);
     }
 
-    // Опыт за убитых в этом кадре
-    const int kills = enemies_.countKills();
-    if (kills > 0) {
-        totalKills_ += kills;
-        progression_.gainXp(kills * xpPerKill_);
-    }
+    // Статистика убийств
+    totalKills_ += enemies_.countKills();
 
-    // Урон игроку
+    // Камни опыта: подбираются касанием, а вблизи сами летят к игроку
+    const int collectedXp = gems_.update(dt, playerCenter, windowSize);
+    if (collectedXp > 0)
+        progression_.gainXp(collectedXp);
+
+    // Урон игроку, пока его касается хотя бы один враг
     if (damageCooldown_ > 0.f)
         damageCooldown_ -= dt;
 
@@ -275,6 +291,7 @@ void Game::draw(sf::RenderWindow& window) {
     if (alive)
         aura_.draw(window);
 
+    gems_.draw(window);
     enemies_.draw(window);
 
     if (alive) {
@@ -288,6 +305,7 @@ void Game::draw(sf::RenderWindow& window) {
     blood_.draw(window);
 
     drawHud(window);
+    drawInventory(window);
 
     if (state_ == State::ChoosingUpgrade)
         drawUpgradeMenu(window);
@@ -339,16 +357,74 @@ void Game::drawHud(sf::RenderWindow& window) {
     }
 }
 
+void Game::drawInventory(sf::RenderWindow& window) {
+    constexpr float cell = 40.f;
+    constexpr float gap = 4.f;
+    constexpr float iconSize = 32.f;
+    constexpr int slots = Progression::maxSlots;
+
+    const float rowWidth = static_cast<float>(slots) * (cell + gap) - gap;
+    const float startX = windowSize_.x - rowWidth - 8.f;
+
+    const UpgradeKind kinds[] = {UpgradeKind::Weapon, UpgradeKind::Tome};
+    const sf::Color outlines[] = {sf::Color(255, 170, 60), sf::Color(90, 170, 255)};
+
+    // Верхний ряд: оружие, нижний: тома
+    for (std::size_t row = 0; row < 2; ++row) {
+        const std::vector<UpgradeId>& owned = progression_.ownedItems(kinds[row]);
+
+        for (std::size_t slot = 0; slot < static_cast<std::size_t>(slots); ++slot) {
+            const sf::Vector2f position{
+                startX + static_cast<float>(slot) * (cell + gap),
+                22.f + static_cast<float>(row) * (cell + gap)
+            };
+
+            const bool filled = slot < owned.size();
+
+            sf::RectangleShape box({cell, cell});
+            box.setPosition(position);
+            box.setFillColor(sf::Color(20, 20, 30, 170));
+            box.setOutlineThickness(2.f);
+            box.setOutlineColor(filled ? outlines[row] : sf::Color(90, 90, 110, 200));
+            window.draw(box);
+
+            if (!filled)
+                continue;
+
+            icons_.draw(
+                window, owned[slot],
+                {position.x + (cell - iconSize) / 2.f, position.y + (cell - iconSize) / 2.f},
+                iconSize
+            );
+
+            // Уровень предмета в правом нижнем углу ячейки
+            if (fontLoaded_) {
+                sf::Text levelText(font_, std::to_string(progression_.itemLevel(owned[slot])), 13);
+                levelText.setOutlineColor(sf::Color::Black);
+                levelText.setOutlineThickness(2.f);
+
+                const sf::FloatRect b = levelText.getLocalBounds();
+                levelText.setPosition({
+                    position.x + cell - b.size.x - 5.f - b.position.x,
+                    position.y + cell - b.size.y - 8.f - b.position.y
+                });
+                window.draw(levelText);
+            }
+        }
+    }
+}
+
 void Game::drawUpgradeMenu(sf::RenderWindow& window) {
     if (!fontLoaded_)
         return;
 
-    const sf::Vector2f size(window.getSize());
-
     // Затемнение игры
-    sf::RectangleShape shade(size);
+    sf::RectangleShape shade(windowSize_);
     shade.setFillColor(sf::Color(0, 0, 0, 170));
     window.draw(shade);
+
+    // Конфетти над затемнением, но под карточками
+    confetti_.draw(window);
 
     // Заголовок и подсказка по центру
     const std::string titleString = healOnly_
@@ -365,7 +441,6 @@ void Game::drawUpgradeMenu(sf::RenderWindow& window) {
     hint.setFillColor(sf::Color(200, 200, 200));
     hint.setPosition({(windowSize_.x - hintBounds.size.x) / 2.f, 115.f});
     window.draw(hint);
-
 
     const sf::Vector2f mouse(sf::Mouse::getPosition(window));
 
@@ -404,17 +479,58 @@ void Game::drawUpgradeMenu(sf::RenderWindow& window) {
         card.setOutlineThickness(2.f);
         window.draw(card);
 
-        sf::Text nameText(font_, utf8(std::to_string(i + 1) + ". " + name), 22);
-        nameText.setPosition({rect.position.x + 12.f, rect.position.y + 12.f});
+        // Иконка слева сверху
+        constexpr float iconSize = 64.f;
+        const sf::Vector2f iconPosition{rect.position.x + 12.f, rect.position.y + 12.f};
+
+        if (healOnly_) {
+            // У лечения своей иконки нет: красный крест
+            sf::RectangleShape bar({44.f, 14.f});
+            bar.setFillColor(sf::Color(220, 50, 50));
+            bar.setOrigin({22.f, 7.f});
+            bar.setPosition({iconPosition.x + iconSize / 2.f, iconPosition.y + iconSize / 2.f});
+            window.draw(bar);
+
+            bar.setRotation(sf::degrees(90.f));
+            window.draw(bar);
+        } else {
+            icons_.draw(window, choices_[i], iconPosition, iconSize);
+        }
+
+        // Название справа от иконки; длинное переносим по последнему пробелу
+        const float nameLeft = iconPosition.x + iconSize + 10.f;
+        const float nameMaxWidth = rect.position.x + rect.size.x - 14.f - nameLeft;
+
+        sf::Text nameText(font_, utf8(name), 20);
+        if (nameText.getLocalBounds().size.x > nameMaxWidth) {
+            const std::size_t space = name.rfind(' ');
+            if (space != std::string::npos) {
+                std::string wrapped = name;
+                wrapped[space] = '\n';
+                nameText.setString(utf8(wrapped));
+            }
+        }
+
+        const sf::FloatRect nameBounds = nameText.getLocalBounds();
+        nameText.setPosition({
+            nameLeft - nameBounds.position.x,
+            iconPosition.y + (iconSize - nameBounds.size.y) / 2.f - nameBounds.position.y
+        });
         window.draw(nameText);
+
+        // Номер клавиши в правом верхнем углу карточки
+        sf::Text keyText(font_, std::to_string(i + 1), 16);
+        keyText.setFillColor(sf::Color(180, 180, 200));
+        keyText.setPosition({rect.position.x + rect.size.x - 20.f, rect.position.y + 3.f});
+        window.draw(keyText);
 
         sf::Text statusText(font_, utf8(status), 18);
         statusText.setFillColor(sf::Color(255, 220, 80));
-        statusText.setPosition({rect.position.x + 12.f, rect.position.y + 50.f});
+        statusText.setPosition({rect.position.x + 12.f, rect.position.y + 88.f});
         window.draw(statusText);
 
         sf::Text descriptionText(font_, utf8(description), 15);
-        descriptionText.setPosition({rect.position.x + 12.f, rect.position.y + 90.f});
+        descriptionText.setPosition({rect.position.x + 12.f, rect.position.y + 118.f});
         window.draw(descriptionText);
     }
 }

@@ -23,6 +23,9 @@ add_executable(game
     src/orbit.cpp
     src/enemyManager.cpp
     src/particles.cpp
+    src/confetti.cpp
+    src/icons.cpp
+    src/xpgems.cpp
 )
 if(MSVC)
     target_compile_options(game PRIVATE /utf-8)

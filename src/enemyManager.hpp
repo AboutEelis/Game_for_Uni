@@ -33,7 +33,7 @@ public:
     void draw(sf::RenderWindow& window);
 
     std::vector<sf::FloatRect> getBounds() const;
-    void damageEnemy(std::size_t index, float amount);
+    bool damageEnemy(std::size_t index, float amount);
     int countKills();
 
 private:

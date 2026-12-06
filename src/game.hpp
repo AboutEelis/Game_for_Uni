@@ -7,6 +7,9 @@
 
 #include "player.hpp"
 #include "particles.hpp"
+#include "confetti.hpp"
+#include "icons.hpp"
+#include "xpgems.hpp"
 #include "enemyManager.hpp"
 #include "progression.hpp"
 #include "staff.hpp"
@@ -17,7 +20,7 @@
 
 class Game {
 public:
-    Game();
+    explicit Game(sf::Vector2f windowSize);
 
     void handleEvent(const sf::Event& event);
     void update(float dt, sf::Vector2f windowSize);
@@ -31,6 +34,7 @@ private:
 
     void drawHud(sf::RenderWindow& window);
     void drawUpgradeMenu(sf::RenderWindow& window);
+    void drawInventory(sf::RenderWindow& window);
     void drawGameOver(sf::RenderWindow& window);
 
     std::string describe(UpgradeId id, int nextLevel) const;
@@ -48,6 +52,9 @@ private:
     Orbit orbit_;
     EnemyManager enemies_{5};
     BloodParticles blood_;
+    Icons icons_;
+    Confetti confetti_;
+    XpGems gems_;
 
     State state_ = State::Playing;
     std::vector<UpgradeId> choices_;

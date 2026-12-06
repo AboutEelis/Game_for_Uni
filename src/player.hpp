@@ -13,6 +13,7 @@ public:
     void setMaxHealth(float value);
     sf::FloatRect getBounds() const;
     sf::Vector2f getPosition() const;
+    void setCenter(sf::Vector2f position);
     bool isDead() const;
     void startDeath();
     bool updateDeathAnimation(float dt);  // true, когда анимация закончилась

@@ -23,6 +23,10 @@ Player::Player() : sprite(texture), speed(200.f), health(100.f) {
 
 }
 
+void Player::setCenter(sf::Vector2f position) {
+    sprite.setPosition(position);
+}
+
 void Player::takeDamage(float amount) {
     health = std::clamp(health - amount, 0.f, maxHealth);
 

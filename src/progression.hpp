@@ -27,6 +27,9 @@ struct Upgrade {
 class Progression {
 public:
     static constexpr int maxSlots = 4;  // на оружие и отдельно на тома
+    const std::vector<UpgradeId>& ownedItems(UpgradeKind kind) const {
+        return kind == UpgradeKind::Weapon ? ownedWeapons_ : ownedTomes_;
+    }
 
     Progression()
         : upgrades_{{
@@ -106,6 +109,10 @@ public:
 
                 upgrade.unlocked = true;
                 upgrade.level = 1;
+                if (upgrade.kind == UpgradeKind::Weapon)
+                    ownedWeapons_.push_back(upgrade.id);
+                else
+                    ownedTomes_.push_back(upgrade.id);
             } else if (upgrade.level < upgrade.maxLevel) {
                 ++upgrade.level;
             } else {
@@ -142,6 +149,8 @@ public:
 
 private:
     std::array<Upgrade, 11> upgrades_;
+    std::vector<UpgradeId> ownedWeapons_{UpgradeId::Sword};
+    std::vector<UpgradeId> ownedTomes_;
     int playerLevel_ = 1;
     int xp_ = 0;
     int pendingChoices_ = 0;
