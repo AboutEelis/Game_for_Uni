@@ -10,8 +10,10 @@ public:
     bool isFacingRight() const;
     sf::FloatRect getBounds() const;
     sf::Vector2f getPosition() const;
+    void setPosition(sf::Vector2f position);
 
 private:
+    static constexpr float kSpriteScale = 0.28f;
     sf::Texture texture;
     sf::Sprite sprite;
     float speed;

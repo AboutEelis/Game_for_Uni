@@ -4,7 +4,7 @@
 #include <string>
 
 Sword::Sword() : sprite(texture) {
-    hitbox.setSize({80.f, 35.f});
+    hitbox.setSize({56.f, 24.f});
     
     if (!texture.loadFromFile(std::string(ASSETS_DIR) + "swordslash.png")) {
         std::cerr << "Не удалось загрузить assets/swordslash.png\n";
@@ -66,8 +66,8 @@ std::vector<std::size_t> Sword::update(
     hitbox.setPosition(swingHitboxPosition);
 
     if(textureLoaded) {
-        const float scaleX = 100.f / static_cast<float>(framewidth);
-        const float scaleY = 100.f / static_cast<float>(frameheight);
+        const float scaleX = 68.f / static_cast<float>(framewidth);
+        const float scaleY = 68.f / static_cast<float>(frameheight);
 
         sprite.setScale({swingFacingRight ? scaleX : -scaleX, scaleY});
         sprite.setPosition({

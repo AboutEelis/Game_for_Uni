@@ -9,11 +9,11 @@ Staff::Projectile::Projectile(
     sf::Vector2f direction,
     float projectileDamage
 )
-    : shape(7.f),
+    : shape(5.f),
     velocity(direction),
     damage(projectileDamage),
     lifetime(3.f) {
-        shape.setOrigin({7.f, 7.f});
+        shape.setOrigin({5.f, 5.f});
         shape.setPosition(position);
         shape.setFillColor(sf::Color(180, 90, 255));
 }
