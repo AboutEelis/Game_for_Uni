@@ -3,8 +3,14 @@
 #include <iostream>
 #include <string>
 
+namespace {
+constexpr float baseHitboxWidth = 80.f;
+constexpr float baseHitboxHeight = 35.f;
+constexpr float baseSpriteSize = 100.f;
+}
+
 Sword::Sword() : sprite(texture) {
-    hitbox.setSize({80.f, 35.f});
+    hitbox.setSize({baseHitboxWidth, baseHitboxHeight});
     
     if (!texture.loadFromFile(std::string(ASSETS_DIR) + "swordslash.png")) {
         std::cerr << "Не удалось загрузить assets/swordslash.png\n";
@@ -20,6 +26,11 @@ Sword::Sword() : sprite(texture) {
     sprite.setOrigin({framewidth / 2.f, frameheight / 2.f});
 }
 
+void Sword::setLevel(int level) {
+    const int clamped = std::clamp(level, 1, 8);
+    sizeScale_ = 1.f + 0.12f * static_cast<float>(clamped - 1);
+}
+
 std::vector<std::size_t> Sword::update(
     float dt, const sf::FloatRect& playerBounds,
     bool facingRight, const std::vector<sf::FloatRect>& targets)
@@ -30,13 +41,16 @@ std::vector<std::size_t> Sword::update(
         swingTimer = std::max(0.f, swingTimer - dt);
     }
 
+    const float scale = sizeScale_ * sizeMult_;
+    hitbox.setSize({baseHitboxWidth * scale, baseHitboxHeight * scale});
+
     const sf::Vector2f hitboxSize = hitbox.getSize();
     const float playerAttackX = facingRight  
             ? playerBounds.position.x + playerBounds.size.x
             : playerBounds.position.x - hitboxSize.x;
     const float playerAttackY = playerBounds.position.y + (playerBounds.size.y - hitboxSize.y) / 2.f;
 
-    if (swingTimer <= 0.f && attackTimer >= attackInterval) {
+    if (swingTimer <= 0.f && attackTimer >= attackInterval / speedMult_) {
         attackTimer = 0.f;
         swingTimer = swingDuration;
         alreadyHit.clear();
@@ -54,6 +68,8 @@ std::vector<std::size_t> Sword::update(
     const int frame = std::min(static_cast<int>(elapsed / frameDuration), 8);
 
     if (textureLoaded) {
+        const float scaleX = baseSpriteSize * scale / static_cast<float>(framewidth);
+        const float scaleY = baseSpriteSize * scale / static_cast<float>(frameheight);
         const int column = frame % 3;
         const int row = frame / 3;
 
@@ -66,8 +82,8 @@ std::vector<std::size_t> Sword::update(
     hitbox.setPosition(swingHitboxPosition);
 
     if(textureLoaded) {
-        const float scaleX = 100.f / static_cast<float>(framewidth);
-        const float scaleY = 100.f / static_cast<float>(frameheight);
+        const float scaleX = baseSpriteSize * sizeScale_ / static_cast<float>(framewidth);
+        const float scaleY = baseSpriteSize * sizeScale_ / static_cast<float>(frameheight);
 
         sprite.setScale({swingFacingRight ? scaleX : -scaleX, scaleY});
         sprite.setPosition({

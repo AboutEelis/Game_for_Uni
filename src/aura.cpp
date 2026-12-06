@@ -19,8 +19,8 @@ std::vector<StaffHit> Aura::update(
     const std::vector<sf::FloatRect>& targets
 ) {
     const float levelBonus = static_cast<float>(level_ -1);
-    radius_ = 90.f + 12.f * levelBonus;
-    const float damage = 4.f + 1.5f * levelBonus;
+    radius_ = (90.f + 9.f * levelBonus) * sizeMult_;
+    const float damage = 5.f + 1.5f * levelBonus;
 
     shape_.setRadius(radius_);
     shape_.setOrigin({radius_, radius_});
@@ -28,9 +28,10 @@ std::vector<StaffHit> Aura::update(
 
     std::vector<StaffHit> hits;
 
+    const float interval = tickInterval_ / speedMult_;
     tickTimer_ += dt;
-    while (tickTimer_ >= tickInterval_) {
-        tickTimer_ -= tickInterval_;
+    while (tickTimer_ >= interval) {
+        tickTimer_ -= interval;
 
         for (std::size_t i = 0; i < targets.size(); ++i) {
             const sf::FloatRect& target = targets[i];

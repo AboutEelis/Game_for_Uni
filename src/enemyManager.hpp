@@ -34,9 +34,11 @@ public:
 
     std::vector<sf::FloatRect> getBounds() const;
     void damageEnemy(std::size_t index, float amount);
+    int countKills();
 
 private:
     std::vector<Enemy> enemies;
     int maxEnemies;
     Player* player = nullptr;
+    int kills = 0;
 };

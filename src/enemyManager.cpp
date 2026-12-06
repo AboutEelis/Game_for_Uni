@@ -11,7 +11,7 @@ std::mt19937 rng{std::random_device{}()};
 }
 
 Enemy::Enemy()
-    : speed(80.f + (rng() % 80)), dead(false) {
+    : speed(60.f + (rng() % 60)), health(35.f), dead(false) {
     shape.setSize({40.f, 40.f});
     shape.setFillColor(sf::Color::Red);
     shape.setPosition({
@@ -111,7 +111,18 @@ std::vector<sf::FloatRect> EnemyManager::getBounds() const {
 }
 
 void EnemyManager::damageEnemy(std::size_t index, float amount) {
-    if (index < enemies.size()) {
-        enemies[index].takeDamage(amount);
-    }
+    if (index >= enemies.size())
+        return;
+
+    const bool wasDead = enemies[index].isDead();
+    enemies[index].takeDamage(amount);
+
+    if (!wasDead && enemies[index].isDead())
+        ++kills;
+}
+
+int EnemyManager::countKills() {
+    const int result = kills;
+    kills = 0;
+    return result;
 }
