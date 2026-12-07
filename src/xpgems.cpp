@@ -67,7 +67,7 @@ void XpGems::spawn(sf::Vector2f position, int value) {
     gems_.push_back(gem);
 }
 
-int XpGems::update(float dt, sf::Vector2f playerCenter, sf::Vector2f windowSize) {
+int XpGems::update(float dt, sf::Vector2f playerCenter) {
     int collected = 0;
 
     for (std::size_t i = 0; i < gems_.size();) {
@@ -103,10 +103,6 @@ int XpGems::update(float dt, sf::Vector2f playerCenter, sf::Vector2f windowSize)
             gem.position += gem.velocity * dt;
             gem.velocity -= gem.velocity * (popDrag * dt);
         }
-
-        // Не даём камню вылететь за окно
-        gem.position.x = std::clamp(gem.position.x, 10.f, windowSize.x - 10.f);
-        gem.position.y = std::clamp(gem.position.y, 10.f, windowSize.y - 10.f);
 
         ++i;
     }

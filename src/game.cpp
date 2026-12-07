@@ -21,13 +21,69 @@ sf::String utf8(const std::string& text) {
 }
 }
 
-Game::Game(sf::Vector2f windowSize) : windowSize_(windowSize) {
-    player_.setCenter(windowSize / 2.f);
+Game::Game(float matchDurationSeconds)
+    : matchDuration_(std::max(10.f, matchDurationSeconds)),
+      remainingTime_(matchDuration_) {
+    player_.setPosition(worldSize_ / 2.f);
+    enemies_.setWorldSize(worldSize_);
     enemies_.setPlayer(&player_);
+    buildMapVisuals();
+    updateCamera(windowSize_);
 
     fontLoaded_ = font_.openFromFile(std::string(ASSETS_DIR) + "font.ttf");
     if (!fontLoaded_)
         std::cerr << "Не удалось загрузить assets/font.ttf\n";
+}
+
+void Game::buildMapVisuals() {
+    constexpr float tileSize = 80.f;
+    constexpr int cols = 40;
+    constexpr int rows = 30;
+
+    mapTiles_.setPrimitiveType(sf::PrimitiveType::Triangles);
+    mapTiles_.resize(static_cast<std::size_t>(cols * rows * 6));
+
+    for (int row = 0; row < rows; ++row) {
+        for (int col = 0; col < cols; ++col) {
+            const float x0 = static_cast<float>(col) * tileSize;
+            const float y0 = static_cast<float>(row) * tileSize;
+            const float x1 = x0 + tileSize;
+            const float y1 = y0 + tileSize;
+
+            const sf::Color color = ((row + col) % 2 == 0)
+                ? sf::Color(102, 148, 74)
+                : sf::Color(94, 138, 68);
+
+            const std::size_t idx = static_cast<std::size_t>((row * cols + col) * 6);
+            mapTiles_[idx + 0] = sf::Vertex{{x0, y0}, color};
+            mapTiles_[idx + 1] = sf::Vertex{{x1, y0}, color};
+            mapTiles_[idx + 2] = sf::Vertex{{x1, y1}, color};
+            mapTiles_[idx + 3] = sf::Vertex{{x0, y0}, color};
+            mapTiles_[idx + 4] = sf::Vertex{{x1, y1}, color};
+            mapTiles_[idx + 5] = sf::Vertex{{x0, y1}, color};
+        }
+    }
+
+    mapBorder_.setSize(worldSize_);
+    mapBorder_.setPosition({0.f, 0.f});
+    mapBorder_.setFillColor(sf::Color::Transparent);
+    mapBorder_.setOutlineThickness(-8.f);
+    mapBorder_.setOutlineColor(sf::Color(48, 72, 36));
+}
+
+void Game::updateCamera(sf::Vector2f viewSize) {
+    camera_.setSize(viewSize);
+
+    const sf::Vector2f halfView = viewSize / 2.f;
+    const sf::Vector2f playerPos = player_.getPosition();
+    const float camX = (viewSize.x >= worldSize_.x)
+        ? worldSize_.x / 2.f
+        : std::clamp(playerPos.x, halfView.x, worldSize_.x - halfView.x);
+    const float camY = (viewSize.y >= worldSize_.y)
+        ? worldSize_.y / 2.f
+        : std::clamp(playerPos.y, halfView.y, worldSize_.y - halfView.y);
+
+    camera_.setCenter({camX, camY});
 }
 
 std::size_t Game::cardCount() const {
@@ -70,7 +126,39 @@ void Game::chooseCard(std::size_t index) {
 }
 
 void Game::handleEvent(const sf::Event& event) {
-        if (state_ == State::GameOver) {
+    if (state_ == State::Paused) {
+        if (const auto* key = event.getIf<sf::Event::KeyPressed>()) {
+            if (key->scancode == sf::Keyboard::Scan::Escape)
+                state_ = State::Playing;
+            else if (key->scancode == sf::Keyboard::Scan::R)
+                restartRequested_ = true;
+            else if (key->scancode == sf::Keyboard::Scan::M)
+                quitRequested_ = true;
+            return;
+        }
+
+        if (const auto* click = event.getIf<sf::Event::MouseButtonPressed>()) {
+            if (click->button != sf::Mouse::Button::Left)
+                return;
+            const sf::Vector2f point(click->position);
+            if (buttonRect(0).contains(point))
+                state_ = State::Playing;
+            else if (buttonRect(1).contains(point))
+                quitRequested_ = true;
+        }
+        return;
+    }
+
+    if (state_ == State::Playing || state_ == State::FinalSession) {
+        if (const auto* key = event.getIf<sf::Event::KeyPressed>()) {
+            if (key->scancode == sf::Keyboard::Scan::Escape) {
+                state_ = State::Paused;
+                return;
+            }
+        }
+    }
+
+    if (state_ == State::GameOver || state_ == State::Victory) {
         if (const auto* key = event.getIf<sf::Event::KeyPressed>()) {
             if (key->scancode == sf::Keyboard::Scan::R || key->scancode == sf::Keyboard::Scan::Enter)
                 restartRequested_ = true;
@@ -126,8 +214,12 @@ void Game::handleEvent(const sf::Event& event) {
 void Game::update(float dt, sf::Vector2f windowSize) {
     windowSize_ = windowSize;
     confetti_.update(dt);
+    updateCamera(windowSize);
 
-    if (state_ == State::GameOver) {
+    if (state_ == State::Paused)
+        return;
+
+    if (state_ == State::GameOver || state_ == State::Victory) {
         blood_.update(dt);
         return;
     }
@@ -152,19 +244,37 @@ void Game::update(float dt, sf::Vector2f windowSize) {
     }
 
     survivalTime_ += dt;
+    remainingTime_ = std::max(0.f, remainingTime_ - dt);
+    if (remainingTime_ <= 0.f && state_ != State::FinalSession) {
+        state_ = State::FinalSession;
+        finalSessionDefeat_ = true;
+        enemies_.clear();
+        enemies_.setMaxEnemies(1);
+
+        const sf::FloatRect playerBounds = player_.getBounds();
+        const sf::Vector2f playerCenter{
+            playerBounds.position.x + playerBounds.size.x / 2.f,
+            playerBounds.position.y + playerBounds.size.y / 2.f
+        };
+        sf::Vector2f sessionPosition = playerCenter + sf::Vector2f{700.f, 0.f};
+        sessionPosition.x = std::clamp(sessionPosition.x, 100.f, worldSize_.x - 100.f);
+        sessionPosition.y = std::clamp(sessionPosition.y, 100.f, worldSize_.y - 100.f);
+        enemies_.spawnSession(sessionPosition);
+    }
+
     blood_.update(dt);
 
     const auto level = [this](UpgradeId id) { return progression_.itemLevel(id); };
 
     // Тома
-    const float moveSpeed = 1.f + 0.08f * static_cast<float>(level(UpgradeId::SpeedTome));
-    const float attackSpeed = 1.f + 0.10f * static_cast<float>(level(UpgradeId::AttackSpeedTome));
+    const float moveSpeed = 1.f + 0.10f * static_cast<float>(level(UpgradeId::SpeedTome));
+    const float attackSpeed = 1.f + 0.12f * static_cast<float>(level(UpgradeId::AttackSpeedTome));
     const float sizeMult = 1.f + 0.10f * static_cast<float>(level(UpgradeId::SizeTome));
     const float projectileSpeed = 1.f + 0.10f * static_cast<float>(level(UpgradeId::ProjectileSpeedTome));
-    const float regenPerSecond = 0.5f * static_cast<float>(level(UpgradeId::RegenTome));
+    const float regenPerSecond = 0.4f * static_cast<float>(level(UpgradeId::RegenTome));
 
     player_.setSpeedMult(moveSpeed);
-    player_.setMaxHealth(100.f + 20.f * static_cast<float>(level(UpgradeId::HealthTome)));
+    player_.setMaxHealth(100.f + 25.f * static_cast<float>(level(UpgradeId::HealthTome)));
     player_.heal(regenPerSecond * dt);
 
     // Тома действуют на всё оружие
@@ -186,8 +296,25 @@ void Game::update(float dt, sf::Vector2f windowSize) {
     orbit_.setSizeMult(sizeMult);
     orbit_.setProjectileSpeedMult(projectileSpeed);
 
-    player_.update(dt, windowSize);
+    player_.update(dt, worldSize_);
+    updateCamera(windowSize);
 
+    enemies_.setElapsedTime(survivalTime_);
+    int targetEnemyCount;
+    if (survivalTime_ < 150.f) {
+        targetEnemyCount = std::min(30, 12 + static_cast<int>(survivalTime_ / 12.f));
+    } else if (survivalTime_ < 260.f) {
+        targetEnemyCount = 32 + static_cast<int>((survivalTime_ - 150.f) / 5.f);
+    } else if (survivalTime_ < 540.f) {
+        targetEnemyCount = std::min(75, 54 + static_cast<int>((survivalTime_ - 260.f) / 10.f));
+    } else {
+        targetEnemyCount = std::min(140, 96 + static_cast<int>((survivalTime_ - 540.f) / 8.f));
+    }
+    targetEnemyCount = std::max(12, targetEnemyCount);
+    if (state_ == State::FinalSession)
+        enemies_.setMaxEnemies(1);
+    else
+        enemies_.setMaxEnemies(targetEnemyCount);
     enemies_.update(dt);
 
     const sf::FloatRect playerBounds = player_.getBounds();
@@ -214,7 +341,7 @@ void Game::update(float dt, sf::Vector2f windowSize) {
     // Меч (есть всегда)
     const int swordLevel = level(UpgradeId::Sword);
     sword_.setLevel(swordLevel);
-    const float swordDamage = 12.f + 4.f * static_cast<float>(swordLevel - 1);
+    const float swordDamage = 16.f + 5.f * static_cast<float>(swordLevel - 1);
     for (std::size_t index : sword_.update(dt, playerBounds, player_.isFacingRight(), targets))
         hitEnemy(index, swordDamage);
 
@@ -236,7 +363,8 @@ void Game::update(float dt, sf::Vector2f windowSize) {
     if (const int dvdLevel = level(UpgradeId::Dvd); dvdLevel > 0) {
         dvd_.setLevel(dvdLevel);
 
-        for (const StaffHit& hit : dvd_.update(dt, windowSize, targets))
+        const sf::FloatRect cameraBounds(camera_.getCenter() - camera_.getSize() / 2.f, camera_.getSize());
+        for (const StaffHit& hit : dvd_.update(dt, cameraBounds, targets))
             hitEnemy(hit.targetIndex, hit.damage);
     }
 
@@ -251,7 +379,7 @@ void Game::update(float dt, sf::Vector2f windowSize) {
     totalKills_ += enemies_.countKills();
 
     // Камни опыта: подбираются касанием, а вблизи сами летят к игроку
-    const int collectedXp = gems_.update(dt, playerCenter, windowSize);
+    const int collectedXp = gems_.update(dt, playerCenter);
     if (collectedXp > 0)
         progression_.gainXp(collectedXp);
 
@@ -268,7 +396,12 @@ void Game::update(float dt, sf::Vector2f windowSize) {
         }
     }
 
-    if (touching && damageCooldown_ <= 0.f) {
+    if (state_ == State::FinalSession && enemies_.sessionTouches(playerBounds)) {
+        player_.takeDamage(100000.f);
+        blood_.spawnBurst(playerCenter, 80);
+        player_.startDeath();
+        state_ = State::Dying;
+    } else if (touching && damageCooldown_ <= 0.f) {
         player_.takeDamage(damageAmount_);
         blood_.spawnBurst(playerCenter, bloodPerHit_);
         damageCooldown_ = damageInterval_;
@@ -285,8 +418,14 @@ void Game::update(float dt, sf::Vector2f windowSize) {
 }
 
 void Game::draw(sf::RenderWindow& window) {
+    const sf::View previousView = window.getView();
+    window.setView(camera_);
+
+    window.draw(mapTiles_);
+    window.draw(mapBorder_);
+
     // Оружие рисуем только пока герой жив
-    const bool alive = state_ == State::Playing || state_ == State::ChoosingUpgrade;
+    const bool alive = state_ == State::Playing || state_ == State::FinalSession || state_ == State::ChoosingUpgrade;
 
     if (alive)
         aura_.draw(window);
@@ -304,13 +443,17 @@ void Game::draw(sf::RenderWindow& window) {
     player_.draw(window);
     blood_.draw(window);
 
+    window.setView(previousView);
+
     drawHud(window);
     drawInventory(window);
 
     if (state_ == State::ChoosingUpgrade)
         drawUpgradeMenu(window);
+    if (state_ == State::Paused)
+        drawPause(window);
 
-    if (state_ == State::GameOver)
+    if (state_ == State::GameOver || state_ == State::Victory)
         drawGameOver(window);
 }
 
@@ -327,7 +470,8 @@ sf::FloatRect Game::buttonRect(std::size_t index) const {
 }
 
 void Game::drawHud(sf::RenderWindow& window) {
-    const float width = static_cast<float>(window.getSize().x);
+    const sf::Vector2f viewSize = window.getView().getSize();
+    const float width = viewSize.x;
     const float ratio = std::clamp(
         static_cast<float>(progression_.xp()) / static_cast<float>(progression_.xpRequired()),
         0.f, 1.f
@@ -346,13 +490,30 @@ void Game::drawHud(sf::RenderWindow& window) {
         sf::Text level(font_, utf8("Уровень " + std::to_string(progression_.playerLevel())), 18);
         level.setOutlineColor(sf::Color::Black);
         level.setOutlineThickness(2.f);
-        level.setPosition({8.f, 16.f});
+        level.setPosition({8.f, 20.f});
         window.draw(level);
-        sf::Text timeText(font_, utf8(formatTime(survivalTime_)), 24);
+
+        sf::Text timeText(font_, utf8(formatTime(remainingTime_)), 24);
+        if (remainingTime_ <= 30.f)
+            timeText.setFillColor(sf::Color(255, 220, 80));
         timeText.setOutlineColor(sf::Color::Black);
         timeText.setOutlineThickness(2.f);
+
         const sf::FloatRect timeBounds = timeText.getLocalBounds();
-        timeText.setPosition({(width - timeBounds.size.x) / 2.f - timeBounds.position.x, 16.f});
+        const float pillWidth = timeBounds.size.x + 28.f;
+        const float pillHeight = timeBounds.size.y + 12.f;
+        const float pillX = (width - pillWidth) / 2.f;
+        const float pillY = 26.f;
+
+        sf::RectangleShape timePill({pillWidth, pillHeight});
+        timePill.setPosition({pillX, pillY});
+        timePill.setFillColor(sf::Color(20, 20, 20, 150));
+        window.draw(timePill);
+
+        timeText.setPosition({
+            (width - timeBounds.size.x) / 2.f - timeBounds.position.x,
+            pillY + 6.f - timeBounds.position.y
+        });
         window.draw(timeText);
     }
 }
@@ -575,6 +736,43 @@ std::string Game::describe(UpgradeId id, int nextLevel) const {
     return "";
 }
 
+void Game::drawPause(sf::RenderWindow& window) {
+    if (!fontLoaded_)
+        return;
+
+    sf::RectangleShape shade(windowSize_);
+    shade.setFillColor(sf::Color(0, 0, 0, 170));
+    window.draw(shade);
+
+    sf::Text title(font_, utf8("Пауза"), 44);
+    const sf::FloatRect titleBounds = title.getLocalBounds();
+    title.setPosition({(windowSize_.x - titleBounds.size.x) / 2.f, 120.f});
+    window.draw(title);
+
+    const std::string labels[] = {"Продолжить (Esc)", "В меню (M)"};
+    const sf::Vector2f mouse(sf::Mouse::getPosition(window));
+
+    for (std::size_t i = 0; i < 2; ++i) {
+        const sf::FloatRect rect = buttonRect(i);
+        const bool hovered = rect.contains(mouse);
+
+        sf::RectangleShape button(rect.size);
+        button.setPosition(rect.position);
+        button.setFillColor(hovered ? sf::Color(70, 70, 120, 245) : sf::Color(40, 40, 70, 240));
+        button.setOutlineColor(hovered ? sf::Color(255, 220, 80) : sf::Color(220, 220, 255));
+        button.setOutlineThickness(2.f);
+        window.draw(button);
+
+        sf::Text label(font_, utf8(labels[i]), 24);
+        const sf::FloatRect labelBounds = label.getLocalBounds();
+        label.setPosition({
+            rect.position.x + (rect.size.x - labelBounds.size.x) / 2.f,
+            rect.position.y + 12.f
+        });
+        window.draw(label);
+    }
+}
+
 void Game::drawGameOver(sf::RenderWindow& window) {
     if (!fontLoaded_)
         return;
@@ -583,11 +781,21 @@ void Game::drawGameOver(sf::RenderWindow& window) {
     shade.setFillColor(sf::Color(0, 0, 0, 180));
     window.draw(shade);
 
-    sf::Text title(font_, utf8("Игра окончена"), 44);
-    title.setFillColor(sf::Color(220, 40, 40));
+    const bool victory = (state_ == State::Victory);
+    const bool finalSession = finalSessionDefeat_;
+    sf::Text title(font_, utf8(finalSession ? "Победа?" : (victory ? "Победа!" : "Поражение")), 44);
+    title.setFillColor(finalSession || victory ? sf::Color(110, 230, 110) : sf::Color(220, 40, 40));
     const sf::FloatRect titleBounds = title.getLocalBounds();
     title.setPosition({(windowSize_.x - titleBounds.size.x) / 2.f, 120.f});
     window.draw(title);
+
+    if (!victory && fontLoaded_) {
+        sf::Text expulsion(font_, utf8("Отчислен"), 30);
+        expulsion.setFillColor(sf::Color(255, 190, 190));
+        const sf::FloatRect expulsionBounds = expulsion.getLocalBounds();
+        expulsion.setPosition({(windowSize_.x - expulsionBounds.size.x) / 2.f, 155.f});
+        window.draw(expulsion);
+    }
 
     // Статистика
     const std::string statsString =
@@ -600,8 +808,7 @@ void Game::drawGameOver(sf::RenderWindow& window) {
     stats.setPosition({(windowSize_.x - statsBounds.size.x) / 2.f, 200.f});
     window.draw(stats);
 
-    // Кнопки. Позже «Выйти» станет «В меню».
-    const std::string labels[] = {"Начать заново (R)", "Выйти (Esc)"};
+    const std::string labels[] = {"Начать заново (R)", "В меню (Esc)"};
     const sf::Vector2f mouse(sf::Mouse::getPosition(window));
 
     for (std::size_t i = 0; i < 2; ++i) {

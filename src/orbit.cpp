@@ -51,7 +51,7 @@ std::vector<StaffHit> Orbit::update(
     const std::vector<sf::FloatRect>& targets
 ) {
     const float levelBonus = static_cast<float>(level_ - 1);
-    const float damage = 6.f + 2.f * levelBonus;
+    const float damage = 8.f + 3.f * levelBonus;
     const float angularSpeed = 2.4f * (1.f + 0.12f * levelBonus) * projectileSpeedMult_;
     const float cooldown = std::max(0.8f, 3.f - 0.3f * levelBonus) / speedMult_;
 

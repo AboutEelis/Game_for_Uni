@@ -40,9 +40,14 @@ int DvdLogo::logoCount() const {
     return 1 + (level_ >= 4 ? 1 : 0) + (level_ >= 8 ? 1 : 0);
 }
 
-void DvdLogo::spawnLogo(sf::Vector2f windowSize) {
-    std::uniform_real_distribution<float> x(size_.x, windowSize.x - size_.x);
-    std::uniform_real_distribution<float> y(size_.y, windowSize.y - size_.y);
+void DvdLogo::spawnLogo(sf::FloatRect viewBounds) {
+    const float minX = viewBounds.position.x + size_.x;
+    const float maxX = std::max(minX, viewBounds.position.x + viewBounds.size.x - size_.x);
+    const float minY = viewBounds.position.y + size_.y;
+    const float maxY = std::max(minY, viewBounds.position.y + viewBounds.size.y - size_.y);
+
+    std::uniform_real_distribution<float> x(minX, maxX);
+    std::uniform_real_distribution<float> y(minY, maxY);
     std::uniform_int_distribution<int> quarter(0, 3);
     std::uniform_real_distribution<float> jitter(-0.35f, 0.35f);
 
@@ -57,7 +62,7 @@ void DvdLogo::spawnLogo(sf::Vector2f windowSize) {
 
 std::vector<StaffHit> DvdLogo::update(
     float dt,
-    sf::Vector2f windowSize,
+    sf::FloatRect viewBounds,
     const std::vector<sf::FloatRect>& targets
 ) {
     const float levelBonus = static_cast<float>(level_ - 1);
@@ -65,35 +70,39 @@ std::vector<StaffHit> DvdLogo::update(
     size_ = {width, width * aspect_};
 
     const float speed = baseSpeed * (1.f + 0.10f * levelBonus) * projectileSpeedMult_;
-    const float damage = 10.f + 3.f * levelBonus;
+    const float damage = 14.f + 4.f * levelBonus;
 
     while (static_cast<int>(logos_.size()) < logoCount())
-        spawnLogo(windowSize);
+        spawnLogo(viewBounds);
 
     hitCooldown_.resize(targets.size(), 0.f);
     for (float& cooldown : hitCooldown_)
         cooldown = std::max(0.f, cooldown - dt);
 
     const sf::Vector2f half = size_ / 2.f;
+    const float left = viewBounds.position.x + half.x;
+    const float right = std::max(left, viewBounds.position.x + viewBounds.size.x - half.x);
+    const float top = viewBounds.position.y + half.y;
+    const float bottom = std::max(top, viewBounds.position.y + viewBounds.size.y - half.y);
     std::vector<StaffHit> hits;
 
     for (Logo& logo : logos_) {
         logo.position += logo.direction * speed * dt;
 
-        // Отскок от стен
-        if (logo.position.x < half.x) {
-            logo.position.x = half.x;
+        // Отскок от границ видимого экрана
+        if (logo.position.x < left) {
+            logo.position.x = left;
             logo.direction.x = std::abs(logo.direction.x);
-        } else if (logo.position.x > windowSize.x - half.x) {
-            logo.position.x = windowSize.x - half.x;
+        } else if (logo.position.x > right) {
+            logo.position.x = right;
             logo.direction.x = -std::abs(logo.direction.x);
         }
 
-        if (logo.position.y < half.y) {
-            logo.position.y = half.y;
+        if (logo.position.y < top) {
+            logo.position.y = top;
             logo.direction.y = std::abs(logo.direction.y);
-        } else if (logo.position.y > windowSize.y - half.y) {
-            logo.position.y = windowSize.y - half.y;
+        } else if (logo.position.y > bottom) {
+            logo.position.y = bottom;
             logo.direction.y = -std::abs(logo.direction.y);
         }
 

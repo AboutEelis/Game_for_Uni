@@ -84,7 +84,7 @@ bool Staff::fireAtNearest(
         return false;
 
     const sf::Vector2f direction{nearestDelta.x / distance, nearestDelta.y / distance};
-    const float damage = 8.f + 3.f * static_cast<float>(level_ - 1);
+    const float damage = 10.f + 4.f * static_cast<float>(level_ - 1);
     const float radius = baseCoreDiameter * sizeMult_ / 2.f;
 
     projectiles_.emplace_back(playerCenter, direction, damage, radius);

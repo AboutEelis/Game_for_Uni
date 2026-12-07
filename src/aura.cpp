@@ -43,7 +43,7 @@ std::vector<StaffHit> Aura::update(
     started_ = true;
     const float levelBonus = static_cast<float>(level_ - 1);
     radius_ = (90.f + 8.f * levelBonus) * sizeMult_;
-    const float damage = 4.f + 1.5f * levelBonus;
+    const float damage = 6.f + 2.5f * levelBonus;
 
     // Картинка: диаметр на экране равен диаметру зоны урона
     if (textureLoaded_) {

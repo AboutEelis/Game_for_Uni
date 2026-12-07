@@ -13,7 +13,7 @@ public:
 
     // Двигает камни и подбирает те, до которых дотянулся игрок.
     // Возвращает собранный опыт.
-    int update(float dt, sf::Vector2f playerCenter, sf::Vector2f windowSize);
+    int update(float dt, sf::Vector2f playerCenter);
 
     void draw(sf::RenderWindow& window);
 

@@ -10,16 +10,16 @@ Player::Player() : sprite(texture), speed(200.f), health(100.f) {
         std::cerr << "Не удалось загрузить assets/player_walk.png\n";
     }
 
-    healthBarBackground.setSize({60.f, 7.f});
+    healthBarBackground.setSize({40.f, 5.f});
     healthBarBackground.setFillColor(sf::Color(50,50,50));
 
-    healthBarFill.setSize({60.f, 7.f});
+    healthBarFill.setSize({40.f, 5.f});
     healthBarFill.setFillColor(sf::Color::Red);
 
     sprite.setTextureRect(sf::IntRect({0,0}, {frameWidth, frameHeight}));
     sprite.setOrigin({frameWidth/2.f, frameHeight/2.f});
     sprite.setPosition({200.f, 300.f});
-    sprite.setScale({0.5f, 0.5f});
+    sprite.setScale({kSpriteScale, kSpriteScale});
 
 }
 
@@ -55,8 +55,8 @@ bool Player::updateDeathAnimation(float dt) {
     const float t = deathTimer / deathDuration;        // от 0 до 1
     const float eased = 1.f - (1.f - t) * (1.f - t);   // быстро в начале, плавно в конце
 
-    const float scaleY = 0.5f * (1.f - 0.85f * eased); // сплющивается до 15% высоты
-    const float scaleX = 0.5f * (1.f + 0.6f * eased);  // и расплывается вширь
+    const float scaleY = kSpriteScale * (1.f - 0.85f * eased); // сплющивается до 15% высоты
+    const float scaleX = kSpriteScale * (1.f + 0.6f * eased);  // и расплывается вширь
 
     sprite.setScale({facingRight ? scaleX : -scaleX, scaleY});
 
@@ -91,6 +91,10 @@ sf::FloatRect Player::getBounds() const {
 
 sf::Vector2f Player::getPosition() const {
     return sprite.getPosition();
+}
+
+void Player::setPosition(sf::Vector2f position) {
+    sprite.setPosition(position);
 }
 
 void Player::update(float dt, sf::Vector2f windowSize) {
@@ -132,7 +136,7 @@ void Player::update(float dt, sf::Vector2f windowSize) {
     }
 
     sprite.setTextureRect(sf::IntRect({currentFrame * frameWidth, 0}, {frameWidth, frameHeight}));
-    sprite.setScale({facingRight ? 0.5f : -0.5f, 0.5f});
+    sprite.setScale({facingRight ? kSpriteScale : -kSpriteScale, kSpriteScale});
     
 
     // Не выходить за границы окна
@@ -158,7 +162,8 @@ void Player::draw(sf::RenderWindow& window) {
         return;
         
     const sf::FloatRect bounds = sprite.getGlobalBounds();
-    constexpr float barWidth = 60.f;
+    constexpr float barWidth = 40.f;
+    constexpr float barHeight = 5.f;
     constexpr float barOffset = 4.f;
 
     const float x = bounds.position.x + (bounds.size.x - barWidth) / 2.f;
@@ -168,7 +173,7 @@ void Player::draw(sf::RenderWindow& window) {
 
     healthBarBackground.setPosition({x,y});
     healthBarFill.setPosition({x,y});
-    healthBarFill.setSize({barWidth * healthRatio, 7.f});
+    healthBarFill.setSize({barWidth * healthRatio, barHeight});
 
     window.draw(healthBarBackground);
     window.draw(healthBarFill);

@@ -62,7 +62,7 @@ public:
 
     int playerLevel() const { return playerLevel_; }
     int xp() const { return xp_; }
-    int xpRequired() const { return 10 + (playerLevel_ - 1) * 5; }
+    int xpRequired() const { return 12 + (playerLevel_ - 1) * 6; }
 
     // Сколько слотов этого типа уже занято (понадобится для панели предметов)
     int slotsUsed(UpgradeKind kind) const {
