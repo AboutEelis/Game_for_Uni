@@ -24,6 +24,12 @@ private:
     sf::Font font;
     bool fontLoaded = false;
 
+    sf::Texture backgroundTexture;
+    std::optional<sf::Sprite> backgroundSprite;
+    bool backgroundLoaded = false;
+
+    sf::RectangleShape menuPanel;
+
     std::array<float, 3> durationOptions{180.f, 300.f, 600.f};
     std::size_t selectedDurationIndex = 1;
     std::array<sf::RectangleShape, 3> durationButtons;

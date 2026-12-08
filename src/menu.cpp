@@ -1,9 +1,30 @@
 #include "menu.hpp"
 
+#include <algorithm>
 #include <array>
+#include <iostream>
 #include <string>
 
 MainMenu::MainMenu(sf::Vector2f windowSize) {
+    if (backgroundTexture.loadFromFile(std::string(ASSETS_DIR) + "menu_bg.jpg")) {
+        backgroundLoaded = true;
+        backgroundTexture.setSmooth(true);
+
+        const sf::Vector2u texSize = backgroundTexture.getSize();
+        const float texW = static_cast<float>(texSize.x);
+        const float texH = static_cast<float>(texSize.y);
+        const float scale = std::max(windowSize.x / texW, windowSize.y / texH);
+
+        backgroundSprite.emplace(backgroundTexture);
+        backgroundSprite->setScale({scale, scale});
+        backgroundSprite->setPosition({
+            (windowSize.x - texW * scale) / 2.f,
+            (windowSize.y - texH * scale) / 2.f
+        });
+    } else {
+        std::cerr << "Не удалось загрузить assets/menu_bg.jpg\n";
+    }
+
     // Пытаемся загрузить встроенный шрифт проекта, затем системные шрифты Linux
     const std::string bundledFont = std::string(ASSETS_DIR) + "font.ttf";
     const std::array<std::string, 5> fontPaths = {
@@ -21,68 +42,107 @@ MainMenu::MainMenu(sf::Vector2f windowSize) {
         }
     }
 
-    constexpr float durWidth = 110.f;
-    constexpr float durHeight = 46.f;
-    constexpr float durGap = 16.f;
+    constexpr float panelWidth = 540.f;
+    constexpr float panelHeight = 142.f;
+    const float panelX = (windowSize.x - panelWidth) / 2.f;
+    const float panelY = windowSize.y - 162.f;
+
+    menuPanel.setSize({panelWidth, panelHeight});
+    menuPanel.setPosition({panelX, panelY});
+    menuPanel.setFillColor(sf::Color(18, 10, 14, 195));
+    menuPanel.setOutlineThickness(2.f);
+    menuPanel.setOutlineColor(sf::Color(210, 160, 60, 210));
+
+    constexpr float durWidth = 96.f;
+    constexpr float durHeight = 36.f;
+    constexpr float durGap = 12.f;
     constexpr float durTotalWidth = durWidth * 3.f + durGap * 2.f;
-    const float durStartX = (windowSize.x - durTotalWidth) / 2.f;
-    const float durY = windowSize.y * 0.36f;
-
-    for (std::size_t i = 0; i < durationButtons.size(); ++i) {
-        durationButtons[i].setSize({durWidth, durHeight});
-        durationButtons[i].setPosition({durStartX + static_cast<float>(i) * (durWidth + durGap), durY});
-        durationButtons[i].setFillColor(sf::Color(45, 58, 49));
-        durationButtons[i].setOutlineThickness(2.f);
-        durationButtons[i].setOutlineColor(sf::Color(160, 175, 165));
-    }
-
-    const sf::Vector2f buttonSize(240.f, 60.f);
-    const float centerX = (windowSize.x - buttonSize.x) / 2.f;
-
-    playButton.setSize(buttonSize);
-    playButton.setPosition({centerX, windowSize.y * 0.52f});
-    playButton.setFillColor(sf::Color(56, 102, 65));
-    playButton.setOutlineThickness(2.f);
-    playButton.setOutlineColor(sf::Color::White);
-
-    exitButton.setSize(buttonSize);
-    exitButton.setPosition({centerX, windowSize.y * 0.65f});
-    exitButton.setFillColor(sf::Color(150, 40, 40));
-    exitButton.setOutlineThickness(2.f);
-    exitButton.setOutlineColor(sf::Color::White);
+    const float durY = panelY + 18.f;
+    float durStartX = (windowSize.x - durTotalWidth) / 2.f;
 
     if (fontLoaded) {
-        titleText.emplace(font, "GAME", 56);
-        titleText->setFillColor(sf::Color::White);
-        const sf::FloatRect titleBounds = titleText->getLocalBounds();
-        titleText->setOrigin({
-            titleBounds.position.x + titleBounds.size.x / 2.f,
-            titleBounds.position.y + titleBounds.size.y / 2.f
-        });
-        titleText->setPosition({windowSize.x / 2.f, windowSize.y * 0.18f});
+        durationLabel.emplace(font, L"Время матча:", 20);
+        durationLabel->setFillColor(sf::Color(245, 225, 185));
+        durationLabel->setOutlineColor(sf::Color::Black);
+        durationLabel->setOutlineThickness(1.5f);
 
-        durationLabel.emplace(font, L"Время матча:", 22);
-        durationLabel->setFillColor(sf::Color(220, 230, 220));
         const sf::FloatRect labelBounds = durationLabel->getLocalBounds();
         durationLabel->setOrigin({
             labelBounds.position.x + labelBounds.size.x / 2.f,
             labelBounds.position.y + labelBounds.size.y / 2.f
         });
-        durationLabel->setPosition({windowSize.x / 2.f, windowSize.y * 0.30f});
+
+        const float rowWidth = labelBounds.size.x + 16.f + durTotalWidth;
+        const float rowStartX = (windowSize.x - rowWidth) / 2.f;
+        durationLabel->setPosition({rowStartX + labelBounds.size.x / 2.f, durY + durHeight / 2.f});
+        durStartX = rowStartX + labelBounds.size.x + 16.f;
+    }
+
+    for (std::size_t i = 0; i < durationButtons.size(); ++i) {
+        durationButtons[i].setSize({durWidth, durHeight});
+        durationButtons[i].setPosition({durStartX + static_cast<float>(i) * (durWidth + durGap), durY});
+        if (i == selectedDurationIndex) {
+            durationButtons[i].setFillColor(sf::Color(135, 32, 32, 240));
+            durationButtons[i].setOutlineColor(sf::Color(255, 215, 80));
+            durationButtons[i].setOutlineThickness(3.f);
+        } else {
+            durationButtons[i].setFillColor(sf::Color(42, 22, 28, 220));
+            durationButtons[i].setOutlineColor(sf::Color(165, 125, 95));
+            durationButtons[i].setOutlineThickness(2.f);
+        }
+    }
+
+    constexpr float playWidth = 220.f;
+    constexpr float exitWidth = 180.f;
+    constexpr float actionHeight = 48.f;
+    constexpr float actionGap = 24.f;
+    constexpr float actionTotalWidth = playWidth + exitWidth + actionGap;
+    const float actionStartX = (windowSize.x - actionTotalWidth) / 2.f;
+    const float actionY = panelY + 74.f;
+
+    playButton.setSize({playWidth, actionHeight});
+    playButton.setPosition({actionStartX, actionY});
+    playButton.setFillColor(sf::Color(165, 38, 32, 245));
+    playButton.setOutlineColor(sf::Color(255, 210, 80));
+    playButton.setOutlineThickness(2.5f);
+
+    exitButton.setSize({exitWidth, actionHeight});
+    exitButton.setPosition({actionStartX + playWidth + actionGap, actionY});
+    exitButton.setFillColor(sf::Color(55, 26, 32, 230));
+    exitButton.setOutlineColor(sf::Color(195, 160, 140));
+    exitButton.setOutlineThickness(2.f);
+
+    if (fontLoaded) {
+        if (!backgroundLoaded) {
+            titleText.emplace(font, "GAME", 56);
+            titleText->setFillColor(sf::Color::White);
+            const sf::FloatRect titleBounds = titleText->getLocalBounds();
+            titleText->setOrigin({
+                titleBounds.position.x + titleBounds.size.x / 2.f,
+                titleBounds.position.y + titleBounds.size.y / 2.f
+            });
+            titleText->setPosition({windowSize.x / 2.f, windowSize.y * 0.18f});
+        }
 
         const std::array<const wchar_t*, 3> durationLabels = {L"3 мин", L"5 мин", L"10 мин"};
         for (std::size_t i = 0; i < durationTexts.size(); ++i) {
-            durationTexts[i].emplace(font, durationLabels[i], 20);
+            durationTexts[i].emplace(font, durationLabels[i], 18);
             durationTexts[i]->setFillColor(sf::Color::White);
+            durationTexts[i]->setOutlineColor(sf::Color::Black);
+            durationTexts[i]->setOutlineThickness(1.5f);
             centerTextInRect(*durationTexts[i], durationButtons[i]);
         }
 
-        playText.emplace(font, L"Играть", 28);
+        playText.emplace(font, L"Играть", 24);
         playText->setFillColor(sf::Color::White);
+        playText->setOutlineColor(sf::Color::Black);
+        playText->setOutlineThickness(1.5f);
         centerTextInRect(*playText, playButton);
 
-        exitText.emplace(font, L"Выход", 28);
+        exitText.emplace(font, L"Выход", 24);
         exitText->setFillColor(sf::Color::White);
+        exitText->setOutlineColor(sf::Color::Black);
+        exitText->setOutlineThickness(1.5f);
         centerTextInRect(*exitText, exitButton);
     }
 }
@@ -135,41 +195,54 @@ void MainMenu::update(const sf::RenderWindow& window) {
         const bool hovered = durationButtons[i].getGlobalBounds().contains(mousePos);
 
         if (selected) {
-            durationButtons[i].setFillColor(sf::Color(78, 125, 88));
-            durationButtons[i].setOutlineColor(sf::Color(255, 220, 80));
+            durationButtons[i].setFillColor(sf::Color(135, 32, 32, 240));
+            durationButtons[i].setOutlineColor(sf::Color(255, 215, 80));
             durationButtons[i].setOutlineThickness(3.f);
         } else if (hovered) {
-            durationButtons[i].setFillColor(sf::Color(65, 85, 72));
-            durationButtons[i].setOutlineColor(sf::Color::White);
+            durationButtons[i].setFillColor(sf::Color(85, 30, 36, 230));
+            durationButtons[i].setOutlineColor(sf::Color(240, 220, 190));
             durationButtons[i].setOutlineThickness(2.f);
         } else {
-            durationButtons[i].setFillColor(sf::Color(45, 58, 49));
-            durationButtons[i].setOutlineColor(sf::Color(160, 175, 165));
+            durationButtons[i].setFillColor(sf::Color(42, 22, 28, 220));
+            durationButtons[i].setOutlineColor(sf::Color(165, 125, 95));
             durationButtons[i].setOutlineThickness(2.f);
         }
     }
 
     if (playButton.getGlobalBounds().contains(mousePos)) {
-        playButton.setFillColor(sf::Color(78, 140, 88));
+        playButton.setFillColor(sf::Color(205, 52, 40, 255));
+        playButton.setOutlineColor(sf::Color(255, 235, 140));
+        playButton.setOutlineThickness(3.f);
     } else {
-        playButton.setFillColor(sf::Color(56, 102, 65));
+        playButton.setFillColor(sf::Color(165, 38, 32, 245));
+        playButton.setOutlineColor(sf::Color(255, 210, 80));
+        playButton.setOutlineThickness(2.5f);
     }
 
     if (exitButton.getGlobalBounds().contains(mousePos)) {
-        exitButton.setFillColor(sf::Color(190, 55, 55));
+        exitButton.setFillColor(sf::Color(95, 36, 44, 245));
+        exitButton.setOutlineColor(sf::Color::White);
+        exitButton.setOutlineThickness(2.f);
     } else {
-        exitButton.setFillColor(sf::Color(150, 40, 40));
+        exitButton.setFillColor(sf::Color(55, 26, 32, 230));
+        exitButton.setOutlineColor(sf::Color(195, 160, 140));
+        exitButton.setOutlineThickness(2.f);
     }
 }
 
 void MainMenu::draw(sf::RenderWindow& window) const {
+    if (backgroundSprite) {
+        window.draw(*backgroundSprite);
+    }
+    window.draw(menuPanel);
+
     for (const sf::RectangleShape& btn : durationButtons) {
         window.draw(btn);
     }
     window.draw(playButton);
     window.draw(exitButton);
 
-    if (titleText) {
+    if (!backgroundLoaded && titleText) {
         window.draw(*titleText);
     }
     if (durationLabel) {
